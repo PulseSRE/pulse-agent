@@ -369,25 +369,65 @@ def _collapse_episode_symptoms(items: list[dict[str, Any]]) -> tuple[list[dict[s
     return kept, collapsed
 
 
-def _collapse_episode_symptoms_everywhere(
-    ungrouped: list[dict[str, Any]], groups: list[dict[str, Any]]
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int]:
-    """Collapse symptoms out of the loose items *and* out of any groups.
+def _escalated_targets() -> set[str]:
+    """Correlation keys of findings with an open "Auto-fix stopped" item.
 
-    Collapsing only the loose list meant the feature quietly stopped working
-    whenever "group by correlation" was on: an episode's symptoms that happened
-    to be grouped stayed in the queue while the rest disappeared, which is
-    worse than either behaviour on its own.
+    The escalation (``monitor/fix_escalation``) is keyed ``fix-breaker:<key>``
+    and carries everything the finding's own item says, plus what was tried
+    and who owns it.
+    """
+    try:
+        from .monitor.fix_breaker import ESCALATION_CREATOR, ESCALATION_PREFIX
+
+        rows = get_inbox_repo().fetch_open_by_creator(ESCALATION_CREATOR)
+    except Exception:
+        _inbox_logger.exception("Could not read open fix escalations — showing every item")
+        return set()
+    return {
+        key[len(ESCALATION_PREFIX) :]
+        for key in (str(r.get("correlation_key") or "") for r in rows)
+        if key.startswith(ESCALATION_PREFIX)
+    }
+
+
+def _fold_escalated_findings(
+    items: list[dict[str, Any]], targets: set[str] | None = None
+) -> tuple[list[dict[str, Any]], int]:
+    """Take out a finding's own item while its "Auto-fix stopped" item is open.
+
+    Both were listed, one under the other, for the same condition: the
+    finding, and the escalation that explains why auto-fix gave up on it.
+    The escalation is the one a person acts on, and it names the finding.
+    The finding's item comes back when the escalation resolves.
+    """
+    targets = _escalated_targets() if targets is None else targets
+    if not targets:
+        return items, 0
+    kept = [i for i in items if (i.get("correlation_key") or "") not in targets]
+    return kept, len(items) - len(kept)
+
+
+def _fold_everywhere(
+    ungrouped: list[dict[str, Any]],
+    groups: list[dict[str, Any]],
+    fold: Any,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int]:
+    """Apply ``fold`` to the loose items *and* to any groups.
+
+    Folding only the loose list meant the feature quietly stopped working
+    whenever "group by correlation" was on: items that happened to be grouped
+    stayed in the queue while the rest disappeared, which is worse than
+    either behaviour on its own.
 
     A group left with one item is no longer a group, so it is unwrapped back
     into the loose list rather than rendered as a group of one.
     """
-    kept, collapsed = _collapse_episode_symptoms(ungrouped)
+    kept, folded = fold(ungrouped)
 
     remaining_groups: list[dict[str, Any]] = []
     for group in groups:
-        group_kept, group_collapsed = _collapse_episode_symptoms(group.get("items") or [])
-        collapsed += group_collapsed
+        group_kept, group_folded = fold(group.get("items") or [])
+        folded += group_folded
         if not group_kept:
             continue
         if len(group_kept) == 1:
@@ -395,7 +435,22 @@ def _collapse_episode_symptoms_everywhere(
             continue
         remaining_groups.append({**group, "items": group_kept, "count": len(group_kept)})
 
-    return kept, remaining_groups, collapsed
+    return kept, remaining_groups, folded
+
+
+def _collapse_episode_symptoms_everywhere(
+    ungrouped: list[dict[str, Any]], groups: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int]:
+    """Collapse episode symptoms out of the loose items and out of any groups."""
+    return _fold_everywhere(ungrouped, groups, _collapse_episode_symptoms)
+
+
+def _fold_escalated_everywhere(
+    ungrouped: list[dict[str, Any]], groups: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int]:
+    """Fold escalated findings out of the loose items and out of any groups."""
+    targets = _escalated_targets()
+    return _fold_everywhere(ungrouped, groups, lambda items: _fold_escalated_findings(items, targets))
 
 
 def list_inbox_items(
@@ -483,6 +538,7 @@ def list_inbox_items(
         ungrouped = items
 
     ungrouped, groups, collapsed = _collapse_episode_symptoms_everywhere(ungrouped, groups)
+    ungrouped, groups, escalated = _fold_escalated_everywhere(ungrouped, groups)
     all_for_stats = ungrouped + [i for g in groups for i in g["items"]]
     return {
         "items": ungrouped,
@@ -490,6 +546,7 @@ def list_inbox_items(
         "stats": _compute_stats(all_for_stats),
         "total": len(all_for_stats),
         "collapsedIntoEpisodes": collapsed,
+        "collapsedIntoEscalations": escalated,
     }
 
 
@@ -515,7 +572,8 @@ def _needs_attention_counts(rows: list[Any]) -> dict[str, int]:
     agent dock, Inbox filter pill): open items a person still has to look at
     (``NEEDS_ATTENTION_CLAUSE``: not resolved, archived or agent-cleared, not
     informational, not snoozed), minus the symptoms an open episode already
-    explains, which the list folds under their cause.
+    explains, which the list folds under their cause, and minus findings whose
+    "Auto-fix stopped" item is open, which the list folds under that item.
 
     The count used to be a per-status sum of everything not closed. It counted
     informational items and episode symptoms the list hides, so on the live
@@ -523,6 +581,7 @@ def _needs_attention_counts(rows: list[Any]) -> dict[str, int]:
     """
     items = [{"correlation_key": r["correlation_key"], "severity": r["severity"]} for r in rows]
     kept, collapsed = _collapse_episode_symptoms(items)
+    kept, escalated = _fold_escalated_findings(kept)
     keys = {i["correlation_key"] for i in kept if i["correlation_key"]}
     unkeyed = sum(1 for i in kept if not i["correlation_key"])
     return {
@@ -532,9 +591,14 @@ def _needs_attention_counts(rows: list[Any]) -> dict[str, int]:
         # them and always got 0.
         "critical": sum(1 for i in kept if i["severity"] == "critical"),
         "warning": sum(1 for i in kept if i["severity"] == "warning"),
+        # Everything else counted above: "low", or no severity at all.
+        # Without it the severity badges summed to less than the count
+        # beside them and those items had no badge.
+        "low": sum(1 for i in kept if i["severity"] not in ("critical", "warning")),
         # Distinct conditions among them: items without a key are each their own.
         "unique_issues": len(keys) + unkeyed,
         "collapsed_into_episodes": collapsed,
+        "collapsed_into_escalations": escalated,
     }
 
 
@@ -650,6 +714,7 @@ async def async_list_inbox_items(
         ungrouped = items
 
     ungrouped, groups, collapsed = _collapse_episode_symptoms_everywhere(ungrouped, groups)
+    ungrouped, groups, escalated = _fold_escalated_everywhere(ungrouped, groups)
     all_for_stats = ungrouped + [i for g in groups for i in g["items"]]
     return {
         "items": ungrouped,
@@ -657,6 +722,7 @@ async def async_list_inbox_items(
         "stats": _compute_stats(all_for_stats),
         "total": len(all_for_stats),
         "collapsedIntoEpisodes": collapsed,
+        "collapsedIntoEscalations": escalated,
     }
 
 
@@ -767,6 +833,32 @@ def _current_restart_counts() -> list[dict]:
                 }
             )
     return counts
+
+
+def reset_preview() -> dict:
+    """What a reset would archive right now, for the confirmation to name.
+
+    Counted from the same rows ``reset_inbox`` archives, so the number in the
+    dialog is the number that goes. The needs-attention count it used to show
+    leaves out informational, snoozed and agent-cleared items, which a reset
+    archives too.
+    """
+    from .monitor.episodes import list_open as list_open_episodes
+
+    items = pinned = claimed = 0
+    for row in get_inbox_repo().fetch_all_open_items():
+        item = _deserialize_row(row)
+        items += 1
+        if item.get("pinned_by"):
+            pinned += 1
+        if item.get("claimed_by"):
+            claimed += 1
+    try:
+        episodes = len(list_open_episodes())
+    except Exception:
+        _inbox_logger.exception("Reset preview: open episodes could not be read")
+        episodes = None
+    return {"items": items, "pinned": pinned, "claimed": claimed, "episodes": episodes}
 
 
 def reset_inbox(actor: str) -> dict:

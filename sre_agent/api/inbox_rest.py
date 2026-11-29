@@ -83,6 +83,17 @@ async def list_muted_conditions(_auth=Depends(verify_token)):
 
 
 # Declared before /inbox/{item_id} for the same reason as /inbox/mutes above.
+@router.get("/inbox/reset/preview")
+async def rest_reset_preview(actor: str = Depends(require_admin)):
+    """How many items, pinned and claimed among them, and open episodes a reset would take."""
+    import asyncio
+
+    from ..inbox import reset_preview
+
+    return await asyncio.to_thread(reset_preview)
+
+
+# Declared before /inbox/{item_id} for the same reason as /inbox/mutes above.
 @router.post("/inbox/reset")
 async def rest_reset_inbox(actor: str = Depends(require_admin)):
     """Re-baseline the inbox: archive what is open, then rescan from now.

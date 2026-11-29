@@ -72,6 +72,12 @@ def _link_proposals_to_inbox(actions: list[dict]) -> None:
         logger.debug("Could not link proposals to inbox items", exc_info=True)
 
 
+VERIFICATION_FILTERS: dict[str, tuple[str, ...]] = {
+    "held": ("verified",),
+    "not_held": ("still_failing", "verified_then_recurred"),
+}
+
+
 def get_fix_history(page: int = 1, page_size: int = 20, filters: dict | None = None) -> dict:
     """Retrieve paginated fix history from the database."""
     page = max(page, 1)
@@ -90,6 +96,13 @@ def get_fix_history(page: int = 1, page_size: int = 20, filters: dict | None = N
             if filters.get("since"):
                 where_parts.append("timestamp >= ?")
                 params.append(filters["since"])
+            # Whether the fix held, as the summary counts it: "held" is a
+            # verified fix, "not_held" one still failing or verified then
+            # recurred. Values are fixed here, never taken from the request.
+            verification = VERIFICATION_FILTERS.get(str(filters.get("verification") or ""))
+            if verification:
+                where_parts.append(f"verification_status IN ({', '.join('?' for _ in verification)})")
+                params.extend(verification)
             if filters.get("search"):
                 where_parts.append("(tool LIKE ? OR reasoning LIKE ?)")
                 params.extend([f"%{filters['search']}%", f"%{filters['search']}%"])
