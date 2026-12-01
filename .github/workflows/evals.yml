@@ -13,7 +13,9 @@ on:
     branches: [main]
     tags: ["v*"]
   schedule:
-    - cron: "0 6 * * *"
+    # Weekdays only: the live gates run on a Max 5x plan's monthly API credits
+    # ($100), about $2 a run. Every merge still runs them in the queue.
+    - cron: "0 6 * * 1-5"
   workflow_dispatch:
     inputs:
       run_live_judge:
@@ -32,6 +34,8 @@ concurrency:
 # says so in its own permissions block.
 permissions:
   contents: read
+  # Read-only: "Select eval lane" looks up the merge-queue run for this commit.
+  actions: read
 
 jobs:
   evals:
@@ -86,12 +90,29 @@ jobs:
           EVENT: ${{ github.event_name }}
           LIVE_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'run-live-evals') }}
           DISPATCH_LIVE: ${{ inputs.run_live_judge }}
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
         run: |
           case "$EVENT" in
             pull_request)      LIVE="$LIVE_LABEL"; WHY="pull request; label run-live-evals: $LIVE_LABEL" ;;
             workflow_dispatch) LIVE="${DISPATCH_LIVE:-false}"; WHY="manual run; run_live_judge: ${DISPATCH_LIVE:-false}" ;;
             *)                 LIVE=true; WHY="$EVENT" ;;
           esac
+          # A push to main lands the exact commit the merge queue just ran the
+          # live gates on; running them again doubled what each merge cost
+          # (about $2 a run on the plan's API credits). Skip them only when a
+          # successful merge-queue eval run for this commit exists, so a push
+          # that bypassed the queue still gets the full lane. Tags always do.
+          if [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ]; then
+            QUEUED=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/evals.yml/runs?event=merge_group&head_sha=$SHA&status=success&per_page=1" \
+              --jq '.total_count' 2>/dev/null || echo 0)
+            if [ "${QUEUED:-0}" -gt 0 ]; then
+              LIVE=false; WHY="push to main; the merge queue passed the live gates on $SHA"
+            else
+              WHY="push to main; no passing merge-queue run for $SHA, so the live gates run here"
+            fi
+          fi
           if [ "$LIVE" = "true" ]; then LANE=full; else LANE=fast; fi
           echo "live=$LIVE" >> "$GITHUB_OUTPUT"
           echo "lane=$LANE" >> "$GITHUB_OUTPUT"
