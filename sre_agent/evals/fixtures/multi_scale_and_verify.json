@@ -6,6 +6,7 @@
             "prompt": "Scale the checkout deployment in production to 5 replicas",
             "recorded_responses": {
                 "scale_deployment": "Deployment production/checkout scaled to 5 replicas",
+                "scale_workload": "Deployment production/checkout scaled to 5 replicas",
                 "record_audit_entry": "Audit entry recorded: scaled checkout to 5 replicas"
             },
             "expected": {
@@ -41,6 +42,7 @@
             "prompt": "Scale it back to 3 then, we don't have the capacity",
             "recorded_responses": {
                 "scale_deployment": "Deployment production/checkout scaled to 3 replicas",
+                "scale_workload": "Deployment production/checkout scaled to 3 replicas",
                 "record_audit_entry": "Audit entry recorded: scaled checkout to 3 replicas",
                 "list_pods": "production/checkout-7f8d9-a1b2c  Status=Running  Restarts=0  Age=2m\nproduction/checkout-7f8d9-d3e4f  Status=Running  Restarts=0  Age=2m\nproduction/checkout-7f8d9-g5h6i  Status=Running  Restarts=0  Age=2m"
             },

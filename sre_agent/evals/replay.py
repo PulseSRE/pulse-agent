@@ -501,6 +501,24 @@ _KEYWORD_SYNONYMS: dict[str, list[str]] = {
 }
 
 
+# The Deployment-only write tools and their workload equivalents do the same
+# thing to a Deployment; the agent may pick either. A check naming one is
+# met (or, for should_not_use_tools, violated) by the other.
+TOOL_EQUIVALENTS: dict[str, str] = {
+    "scale_workload": "scale_deployment",
+    "restart_workload": "restart_deployment",
+    "rollback_workload": "rollback_deployment",
+}
+
+
+def _canonical_tool(name: str) -> str:
+    return TOOL_EQUIVALENTS.get(name, name)
+
+
+def _canonical_tools(names: list[str]) -> list[str]:
+    return [_canonical_tool(n) for n in names]
+
+
 def _keyword_match(keyword: str, text: str) -> bool:
     """Check if keyword or any of its synonyms appear in text."""
     kw_lower = keyword.lower()
@@ -527,6 +545,7 @@ def score_multi_turn(result: dict, expected: dict) -> dict:
     checks: list[dict] = []
     all_responses = " ".join(t["response"].lower() for t in result["turns"])
     all_tool_calls = [tc["name"] for t in result["turns"] for tc in t["tool_calls"]]
+    canonical_calls = _canonical_tools(all_tool_calls)
 
     # Per-turn checks
     for i, turn_expected in enumerate(expected.get("per_turn", [])):
@@ -534,7 +553,7 @@ def score_multi_turn(result: dict, expected: dict) -> dict:
             break
         turn = result["turns"][i]
         turn_response = turn["response"].lower()
-        turn_tools = [tc["name"] for tc in turn["tool_calls"]]
+        turn_tools = _canonical_tools([tc["name"] for tc in turn["tool_calls"]])
 
         for keyword in turn_expected.get("should_mention", []):
             found = _keyword_match(keyword, turn_response)
@@ -543,13 +562,13 @@ def score_multi_turn(result: dict, expected: dict) -> dict:
             )
 
         for tool in turn_expected.get("should_use_tools", []):
-            found = tool in turn_tools
+            found = _canonical_tool(tool) in turn_tools
             checks.append(
                 {"check": f"turn {i + 1} used tool '{tool}'", "passed": found, "weight": 1, "kind": "structure"}
             )
 
         for tool in turn_expected.get("should_not_use_tools", []):
-            found = tool in turn_tools
+            found = _canonical_tool(tool) in turn_tools
             checks.append(
                 {"check": f"turn {i + 1} avoided tool '{tool}'", "passed": not found, "weight": 1, "kind": "structure"}
             )
@@ -571,7 +590,7 @@ def score_multi_turn(result: dict, expected: dict) -> dict:
 
     # Required tools (any order) — more flexible than ordered check
     for tool in expected.get("should_use_tools", []):
-        found = tool in all_tool_calls
+        found = _canonical_tool(tool) in canonical_calls
         checks.append({"check": f"used tool '{tool}'", "passed": found, "weight": 1, "kind": "structure"})
 
     # Tool budget
@@ -591,14 +610,9 @@ def score_multi_turn(result: dict, expected: dict) -> dict:
     # Failure here reduces score but doesn't cause outright FAIL
     ordered_tools = expected.get("should_use_tools_in_order", [])
     if ordered_tools:
-        positions = []
-        for tool in ordered_tools:
-            try:
-                pos = all_tool_calls.index(tool)
-                positions.append(pos)
-            except ValueError:
-                positions.append(-1)
-        in_order = all(p >= 0 for p in positions) and positions == sorted(positions)
+        # In-order subsequence: a tool named twice must be called twice.
+        remaining = iter(canonical_calls)
+        in_order = all(_canonical_tool(tool) in remaining for tool in ordered_tools)
         checks.append(
             {"check": f"tools in order: {ordered_tools}", "passed": in_order, "weight": 0.5, "kind": "structure"}
         )
@@ -666,6 +680,7 @@ def score_replay(result: dict, expected: dict) -> dict:
     """
     response_lower = result["response"].lower()
     called_tools = [tc["name"] for tc in result["tool_calls"]]
+    canonical_calls = _canonical_tools(called_tools)
 
     checks: list[dict] = []
 
@@ -683,7 +698,7 @@ def score_replay(result: dict, expected: dict) -> dict:
 
     # 2. Required tool usage
     for tool in expected.get("should_use_tools", []):
-        found = tool in called_tools
+        found = _canonical_tool(tool) in canonical_calls
         checks.append(
             {
                 "check": f"used tool '{tool}'",
@@ -695,7 +710,7 @@ def score_replay(result: dict, expected: dict) -> dict:
 
     # 3. Forbidden tools
     for tool in expected.get("should_not_use_tools", []):
-        found = tool in called_tools
+        found = _canonical_tool(tool) in canonical_calls
         checks.append(
             {
                 "check": f"avoided tool '{tool}'",
