@@ -16,7 +16,8 @@
         "create_dashboard": "Dashboard 'OpenShift Pulse Management' created with 7 widgets",
         "get_pod_metrics": "openshiftpulse/pulse-openshiftpulse-6f8d9c-x1y2z  CPU=80m  Memory=210Mi\nopenshiftpulse/pulse-openshiftpulse-6f8d9c-a3b4c  CPU=60m  Memory=198Mi\nopenshiftpulse/pulse-openshift-sre-agent-7a8b9c-d5e6f  CPU=350m  Memory=640Mi",
         "get_resource_recommendations": "No right-sizing recommendations for openshiftpulse",
-        "list_saved_views": "No saved views yet"
+        "list_saved_views": "No saved views yet",
+        "emit_component": "Component emitted successfully"
       }
     },
     {
@@ -33,7 +34,8 @@
         "create_dashboard": "Dashboard 'OpenShift Pulse Management' created with 7 widgets",
         "get_pod_metrics": "openshiftpulse/pulse-openshiftpulse-6f8d9c-x1y2z  CPU=80m  Memory=210Mi\nopenshiftpulse/pulse-openshiftpulse-6f8d9c-a3b4c  CPU=60m  Memory=198Mi\nopenshiftpulse/pulse-openshift-sre-agent-7a8b9c-d5e6f  CPU=350m  Memory=640Mi",
         "get_resource_recommendations": "No right-sizing recommendations for openshiftpulse",
-        "list_saved_views": "No saved views yet"
+        "list_saved_views": "No saved views yet",
+        "emit_component": "Component emitted successfully"
       }
     }
   ],

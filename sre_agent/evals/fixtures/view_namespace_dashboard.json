@@ -15,7 +15,8 @@
         "list_resources": "production/api-server-6d4b8c9f7-x2k9p  Status=Running  Restarts=0  Age=5d\nproduction/worker-1-abc123  Status=Running  Restarts=0  Age=3d\nproduction/worker-2-def456  Status=Running  Restarts=1  Age=3d\nproduction/redis-789abc  Status=Running  Restarts=0  Age=10d\nproduction/nginx-xyz789  Status=Running  Restarts=0  Age=7d",
         "get_firing_alerts": "No firing alerts",
         "list_saved_views": "No saved views yet",
-        "discover_metrics": "Available metrics: container_cpu_usage_seconds_total, container_memory_working_set_bytes, kube_pod_status_phase"
+        "discover_metrics": "Available metrics: container_cpu_usage_seconds_total, container_memory_working_set_bytes, kube_pod_status_phase",
+        "emit_component": "Component emitted successfully"
       }
     },
     {
@@ -31,7 +32,8 @@
         "list_resources": "production/api-server-6d4b8c9f7-x2k9p  Status=Running  Restarts=0  Age=5d\nproduction/worker-1-abc123  Status=Running  Restarts=0  Age=3d\nproduction/worker-2-def456  Status=Running  Restarts=1  Age=3d\nproduction/redis-789abc  Status=Running  Restarts=0  Age=10d\nproduction/nginx-xyz789  Status=Running  Restarts=0  Age=7d",
         "get_firing_alerts": "No firing alerts",
         "list_saved_views": "No saved views yet",
-        "discover_metrics": "Available metrics: container_cpu_usage_seconds_total, container_memory_working_set_bytes, kube_pod_status_phase"
+        "discover_metrics": "Available metrics: container_cpu_usage_seconds_total, container_memory_working_set_bytes, kube_pod_status_phase",
+        "emit_component": "Component emitted successfully"
       }
     }
   ],
