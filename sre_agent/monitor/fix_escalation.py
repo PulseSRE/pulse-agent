@@ -42,7 +42,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from ..k8s_client import get_apps_client, get_core_client
+from ..k8s_client import get_apps_client, get_core_client, read_pod_log
 
 logger = logging.getLogger("pulse_agent.monitor")
 
@@ -251,9 +251,7 @@ def last_error_line(log_text: str) -> str:
 def _previous_log_line(pod_name: str, namespace: str, container: str) -> tuple[str, str]:
     """``(line, problem)``: the last error line of the previous run, or why it is missing."""
     try:
-        text = get_core_client().read_namespaced_pod_log(
-            pod_name, namespace, container=container, previous=True, tail_lines=100
-        )
+        text = read_pod_log(get_core_client(), pod_name, namespace, container=container, previous=True, tail_lines=100)
     except Exception as e:
         status = getattr(e, "status", None)
         return "", f"its previous logs could not be read ({status or type(e).__name__})"

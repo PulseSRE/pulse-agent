@@ -1069,7 +1069,7 @@ def search_logs(namespace: str, label_selector: str, pattern: str, tail_lines: i
         if container:
             kwargs["container"] = container
 
-        logs = _kc.safe(lambda: core.read_namespaced_pod_log(**kwargs))
+        logs = _kc.safe(lambda: _kc.read_pod_log(core, **kwargs))
         if isinstance(logs, ToolError):
             return [f"[{pod_name}] Error reading logs: {logs}"], False
 
