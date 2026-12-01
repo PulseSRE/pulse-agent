@@ -582,9 +582,13 @@ class InboxRepository(BaseRepository):
         status added later would otherwise be swept up by a reset before anyone
         had decided that was right.
         """
+        # 'claimed' and 'in_progress' were missing, so a reset left exactly the
+        # items people had marked as theirs, while its docstring and the
+        # dialog said those were archived too.
         return self.db.fetchall(
             """SELECT id, metadata, status, pinned_by, claimed_by FROM inbox_items
-            WHERE status IN ('new', 'triaged', 'agent_reviewing', 'agent_review_failed', 'agent_cleared')"""
+            WHERE status IN ('new', 'triaged', 'claimed', 'in_progress', 'agent_reviewing',
+                             'agent_review_failed', 'agent_cleared')"""
         )
 
     # -- Generator cycle -----------------------------------------------------

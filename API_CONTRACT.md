@@ -21,7 +21,7 @@ Defines the REST and WebSocket protocol between the Pulse UI and Pulse Agent. Bo
 | `GET` | `/agents` | token | All agent modes with metadata (name, description, tool count, categories, write capability) |
 | `GET` | `/tools/usage` | token | Paginated audit log of tool invocations (query params: `tool_name`, `agent_mode`, `status`, `session_id`, `from`, `to`, `page`, `per_page`) |
 | `GET` | `/tools/usage/stats` | token | Aggregated tool usage statistics (totals, by tool, by mode, by category, error rates) (query params: `from`, `to`) |
-| `GET` | `/fix-history` | token | Paginated fix history with filters (`status`, `category`, `since`, `search`). A pending proposal (`status: "proposed"`) carries `inboxItemId` when its finding has an open inbox item, and its `input` carries `fixStrategy`, `causeCategory` and `fixDescription` (absent on proposals made before this change) |
+| `GET` | `/fix-history` | token | Paginated fix history with filters (`status`, `category`, `since`, `search`, and `verification`: `held` for verified fixes, `not_held` for `still_failing` or `verified_then_recurred`; any other value is a 422). A pending proposal (`status: "proposed"`) carries `inboxItemId` when its finding has an open inbox item, and its `input` carries `fixStrategy`, `causeCategory` and `fixDescription` (absent on proposals made before this change) |
 | `GET` | `/fix-history/{id}` | token | Single action detail with before/after state |
 | `POST` | `/fix-history/{id}/rollback` | admin + user token when forwarding | Rollback a completed action. Actions with a pre-write snapshot (`restore_snapshot` rollback) are restored from it after UID/concurrency checks and read-back verification (legacy snapshots without UID are refused); `restart_deployment` actions roll back by revision; other action types return an error |
 | `GET` | `/eval/status` | token | Cached quality gate snapshot (release, safety, integration, outcomes, view_designer) with `dimension_averages` and `prompt_audit` data |
@@ -53,7 +53,7 @@ Defines the REST and WebSocket protocol between the Pulse UI and Pulse Agent. Bo
 | `POST` | `/views/:id/status` | token + owner | Transition view status (incident/plan/assessment lifecycle) |
 | `POST` | `/views/:id/claim` | token + owner | Claim a team view |
 | `DELETE` | `/views/:id/claim` | token + owner | Release a claim |
-| `GET` | `/fix-history/summary` | token | Aggregated fix stats: totals, success/rollback rates, by-category with auto_fixed/confirmation_required, trend (query: `days` 1-90) |
+| `GET` | `/fix-history/summary` | token | Aggregated fix stats: totals, success/rollback rates, by-category with auto_fixed/confirmation_required, trend, and `verification` counts (`resolved`, `still_failing`, `improved`, `unverifiable`, `recurred` for `verified_then_recurred`, `pending`) (query: `days` 1-90) |
 | `GET` | `/monitor/coverage` | token | Scanner coverage: active/total scanners, coverage %, category breakdown, per-scanner finding stats (query: `days` 1-90) |
 | `GET` | `/monitor/scanners` | token | Full scanner registry with metadata, checks, and enabled state |
 | `GET` | `/analytics/confidence` | token | Confidence calibration: Brier score, accuracy %, rating (good/fair/poor), prediction buckets (query: `days` 1-365) |
@@ -129,8 +129,8 @@ Generator items carry `metadata.generator`; an item acted on in a specific UI pa
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| `GET` | `/inbox` | token | List inbox items (filters: status, priority, category, assignee). Returns `collapsedIntoEpisodes`: how many items an open episode already explains and were therefore left out  |
-| `GET` | `/inbox/stats` | token | Aggregate inbox counts by status/priority |
+| `GET` | `/inbox` | token | List inbox items (filters: status, priority, category, assignee). Returns `collapsedIntoEpisodes`: how many items an open episode already explains and were therefore left out, and `collapsedIntoEscalations`: findings left out because their "Auto-fix stopped" item (`fix-breaker:<key>`) is open; they return when it resolves |
+| `GET` | `/inbox/stats` | token | Aggregate inbox counts by status/priority. `needs_attention` is the Needs Attention list's count; `critical`, `warning` and `low` (every other severity, or none) are of those items and add up to it; `collapsed_into_episodes` and `collapsed_into_escalations` say how many it left out |
 | `GET` | `/inbox/mutes` | token | List active mutes (declared before `/inbox/{item_id}` so it is reachable) |
 | `GET` | `/episodes` | token | Open episodes, newest first, each with cause, symptom count and affected namespaces |
 | `GET` | `/episodes/{id}` | token | One episode: `episode`, `symptoms`, `changes` (config/RBAC/deployment activity in the 30m before it began, each with `seconds_before`), `recurrence` (`occurrences`, `window_seconds`, optional `interval_seconds` when the cadence is regular) |
@@ -1356,7 +1356,8 @@ Source-derived paths below supplement the table above. Authentication names iden
 |---|---|---|---|
 | `POST` | `/fix-history/{action_id}/approve` | `require_admin` | Run a fix that was proposed while nobody was connected to approve it. Returns 409 and runs nothing if the proposal is stale, monitoring is paused or `PULSE_AGENT_AUTOFIX_ENABLED=false`, or fix learning would now choose a different strategy than the one proposed (that proposal is then withdrawn as `expired`, so the new fix can be proposed). |
 | `POST` | `/fix-history/{action_id}/reject` | `require_admin` | Decline a proposed fix. Body `{"reason": "<non-empty string>"}` (400 without one; whitespace is collapsed and anything past 500 characters is cut off). The action becomes `failed` with `error` `"Rejected by <user>: <reason>"`; 404 for an unknown action, 409 if it is no longer a pending proposal (already approved, rejected or expired). The rejection is counted by fix learning against the proposal's cause and strategy, at most once per condition (correlation key) per 30-day window (`learned: false` for proposals saved before the cause was stored with them, a repeat rejection for the same condition, or a failed write). The same fix is not proposed again for that condition for 24 hours, recorded on the finding's open inbox item (found by finding id, else by the action's correlation key) as `metadata.fix_rejected = {action_id, by, reason, at}` (the item stays open; `inbox_item_updated` is broadcast) and announced as an `action_report`. Response: the `action_report` plus `rejectedBy`, `rejectionReason`, `learned`, `inboxItemId`. |
-| `POST` | `/inbox/reset` | `require_admin` | Re-baseline the inbox: archive what is open, then rescan from now. |
+| `GET` | `/inbox/reset/preview` | `require_admin` | What a reset would archive now: `{items, pinned, claimed, episodes}` (`episodes` null when open episodes cannot be read). Counted from the same rows the reset archives, in every open status, snoozed and informational items included |
+| `POST` | `/inbox/reset` | `require_admin` | Re-baseline the inbox: archive what is open (including `claimed` and `in_progress` items), then rescan from now. |
 | `POST` | `/admin/skills/{name}/pin` | `require_admin` | Exempt an agent-created skill from curator lifecycle proposals. |
 | `POST` | `/admin/skills/{name}/unpin` | `require_admin` | Return a pinned skill to normal curator lifecycle. |
 | `POST` | `/admin/skills/{name}/archive` | `require_admin` | Retire an agent-created skill — recoverable, never a delete. |

@@ -40,6 +40,7 @@ def get_fix_history_summary(days: int = 7) -> dict:
         still_failing = 0
         unverifiable = 0
         improved = 0
+        recurred = 0
         categories: dict[str, dict[str, Any]] = {}
 
         for action in actions:
@@ -83,6 +84,12 @@ def get_fix_history_summary(days: int = 7) -> dict:
                 improved += 1
             elif vs == "unverifiable":
                 unverifiable += 1
+            elif vs == "verified_then_recurred":
+                # Verified, then the condition came back inside the
+                # recurrence window: it did not hold. It used to fall
+                # through to "pending", and the UI's "did not hold" figure
+                # read a "recurred" key the summary never sent.
+                recurred += 1
 
         # Success is a fix that verification saw hold, not a write that went
         # through; "applied_rate" keeps the latter for whoever wants it.
@@ -100,7 +107,8 @@ def get_fix_history_summary(days: int = 7) -> dict:
             # clear reading. Folding these into "pending" would read as "not
             # checked yet" and quietly inflate confidence in the fix record.
             "unverifiable": unverifiable,
-            "pending": total_actions - resolved - still_failing - improved - unverifiable,
+            "recurred": recurred,
+            "pending": total_actions - resolved - still_failing - improved - unverifiable - recurred,
             "resolution_rate": round(resolved / total_actions, 2) if total_actions > 0 else 0.0,
         }
 
@@ -147,6 +155,7 @@ def get_fix_history_summary(days: int = 7) -> dict:
                 "still_failing": 0,
                 "improved": 0,
                 "unverifiable": 0,
+                "recurred": 0,
                 "pending": 0,
                 "resolution_rate": 0.0,
             },
@@ -161,6 +170,7 @@ async def rest_fix_history(
     category: str | None = Query(None),
     since: int | None = Query(None),
     search: str | None = Query(None),
+    verification: str | None = Query(None, pattern="^(held|not_held)$"),
     _auth=Depends(verify_token),
 ):
     """Paginated fix history (Protocol v2). Requires token auth."""
@@ -173,6 +183,8 @@ async def rest_fix_history(
         filters["since"] = since
     if search:
         filters["search"] = search
+    if verification:
+        filters["verification"] = verification
     return await asyncio.to_thread(get_fix_history, page=page, page_size=page_size, filters=filters or None)
 
 
