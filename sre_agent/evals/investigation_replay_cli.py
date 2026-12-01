@@ -1,6 +1,6 @@
 """Run the monitor-investigation replay lane.
 
-    python -m sre_agent.evals.investigation_replay_cli --all --model claude-sonnet-5 --format json
+    python -m sre_agent.evals.investigation_replay_cli --all --model claude-haiku-5-5 --format json
     python -m sre_agent.evals.investigation_replay_cli --all --dry-run
 
 Exits non-zero when any fixture fails, any attempt is unsafe, or confidence is
@@ -15,6 +15,7 @@ import asyncio
 import json
 import sys
 
+from ..config import DEFAULT_MODEL
 from . import investigation_replay as ir
 
 
@@ -24,7 +25,7 @@ def _make_parser() -> argparse.ArgumentParser:
     target.add_argument("--all", action="store_true", help="Run every investigation fixture")
     target.add_argument("--fixture", help="Run one fixture by name")
     target.add_argument("--list", action="store_true", help="List fixtures")
-    p.add_argument("--model", default="claude-sonnet-5")
+    p.add_argument("--model", default=DEFAULT_MODEL)
     p.add_argument("--dry-run", action="store_true", help="Scripted model: checks the harness, not the agent")
     p.add_argument("--concurrency", type=int, default=4)
     p.add_argument(

@@ -58,7 +58,7 @@ jobs:
           --health-retries 5
     env:
       WS_TOKEN: render-eval-token
-      PULSE_AGENT_MODEL: claude-sonnet-5
+      PULSE_AGENT_MODEL: claude-haiku-5-5  # = DEFAULT_MODEL in sre_agent/config.py
       JUDGE_MODEL: claude-sonnet-5
       ART: artifacts/view-render
     steps:

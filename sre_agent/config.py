@@ -14,9 +14,16 @@ logger = logging.getLogger("pulse_agent")
 # --- Nested sub-models ---
 
 
+# The model Pulse runs, and the one its live eval gates test: they must stay
+# the same, or the gates check a model users never get. Moved from
+# claude-sonnet-5 on 2026-11-30 for cost; the gates' baselines were
+# re-measured on it (TESTING.md "Live model credentials").
+DEFAULT_MODEL = "claude-haiku-5-5"
+
+
 class AgentConfig(BaseModel):
     model_config = ConfigDict(frozen=True)
-    model: str = "claude-sonnet-5"
+    model: str = DEFAULT_MODEL
     max_tokens: int = 16000
     harness: bool = True
     memory: bool = True
@@ -197,7 +204,7 @@ class PulseAgentSettings(BaseSettings):
     # --- Flat fields (env-var backed, synced to nested in model_post_init) ---
 
     # Agent
-    model: str = "claude-sonnet-5"
+    model: str = DEFAULT_MODEL
     max_tokens: int = 16000
     harness: bool = True
     memory: bool = True
@@ -460,3 +467,15 @@ def validate_config() -> None:
     except Exception as e:
         logger.critical("Config error: %s", e)
         raise SystemExit(1)
+
+
+def configured_model() -> str:
+    """The model Pulse is configured to run (`PULSE_AGENT_MODEL`), else the default.
+
+    For the small side calls (tool prediction, skill routing, synthesis), which
+    hard-coded a model id and so ignored the setting.
+    """
+    try:
+        return get_settings().agent.model or DEFAULT_MODEL
+    except Exception:
+        return DEFAULT_MODEL

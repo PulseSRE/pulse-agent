@@ -4,7 +4,8 @@ All notable changes to Pulse Agent are documented in this file.
 
 ## Unreleased
 
-- **CI: the live-model gates can run on an Anthropic API key.** Every live step (judged replay, investigation replay, SRE-Bench sim, view-render eval, the repeated investigation run) uses the Anthropic API when an `ANTHROPIC_API_KEY` secret is set, else Vertex AI as before, else fails saying which secrets are missing (`scripts/ci_model_credentials.sh`). The Vertex service account was deleted on 2026-11-17, so every live run since has failed and the merge queue could not land agent changes. Gates, fixtures, attempts and the model are unchanged.
+- **CI: the live-model gates can run on an Anthropic API key.** Every live step (judged replay, investigation replay, SRE-Bench sim, view-render eval, the repeated investigation run) uses the Anthropic API when an `ANTHROPIC_API_KEY` secret is set, else Vertex AI as before, else fails saying which secrets are missing (`scripts/ci_model_credentials.sh`). The Vertex service account was deleted on 2026-11-17, so every live run since has failed and the merge queue could not land agent changes. Gates, fixtures and attempts are unchanged.
+- **Pulse runs `claude-haiku-5-5` by default, and the live gates test it.** `PULSE_AGENT_MODEL` defaults to Haiku 5.5 instead of `claude-sonnet-5`, for cost; set it to keep another model. Tool prediction and skill routing hard-coded Sonnet and ignored the setting; they now use it (`config.configured_model`). The gates' `EVAL_MODEL` matches (`DEFAULT_MODEL` in `config.py`), and the investigation, SRE-Bench sim and replay baselines were re-measured on Haiku, so they hold Haiku's pass rates. The judges stay on `claude-sonnet-5`. Existing installs that never set the model move to Haiku when they upgrade.
 
 ## v2.39.0 (2026-11-14)
 

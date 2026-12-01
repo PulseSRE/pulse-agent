@@ -61,11 +61,11 @@ jobs:
       PULSE_AGENT_DATABASE_URL: postgresql://pulse:pulse@localhost:5433/pulse_test
       # The model every live lane runs, in one place, so changing it is one
       # reviewed line with the eval run as its evidence. The replays record the
-      # model id the provider returned ("Model(s) that answered"). On Vertex AI
-      # that has so far been the id requested (`claude-sonnet-5`), so it does
-      # not reveal which version served the call: if the provider offers
-      # versioned ids, request one here to pin it.
-      EVAL_MODEL: claude-sonnet-5
+      # model id the provider returned ("Model(s) that answered"). Keep it the
+      # same as DEFAULT_MODEL in sre_agent/config.py: the gates must test the
+      # model Pulse runs. The judges stay on claude-sonnet-5 (judge.py): a
+      # weaker grader would make the gates less trustworthy, not just cheaper.
+      EVAL_MODEL: claude-haiku-5-5
     steps:
       - name: Checkout
         uses: actions/checkout@v7

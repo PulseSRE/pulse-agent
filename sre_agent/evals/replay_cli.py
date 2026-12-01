@@ -15,6 +15,7 @@ import sys
 import traceback
 from pathlib import Path
 
+from ..config import DEFAULT_MODEL
 from .replay import ReplayHarness, list_fixtures, load_fixture, score_multi_turn, score_replay
 
 
@@ -69,8 +70,8 @@ def _make_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--model",
-        default="claude-sonnet-5",
-        help="Model for the agent (default: claude-sonnet-5).",
+        default=DEFAULT_MODEL,
+        help=f"Model for the agent (default: {DEFAULT_MODEL}, the model Pulse runs).",
     )
     p.add_argument(
         "--dry-run",
@@ -350,7 +351,7 @@ def _apply_judge_gate(score: dict, judge: dict | None, judge_min: int | None) ->
 def _run_fixture(
     name: str,
     use_judge: bool = False,
-    model: str = "claude-sonnet-5",
+    model: str = DEFAULT_MODEL,
     dry_run: bool = False,
     judge_min: int | None = None,
     stub_config: bool = False,
@@ -364,7 +365,7 @@ def _run_fixture(
 async def _run_fixture_async(
     name: str,
     use_judge: bool = False,
-    model: str = "claude-sonnet-5",
+    model: str = DEFAULT_MODEL,
     dry_run: bool = False,
     judge_min: int | None = None,
     stub_config: bool = False,
