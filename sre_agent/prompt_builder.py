@@ -157,6 +157,17 @@ def assemble_prompt(
         except Exception:
             logger.debug("Runbook selection failed", exc_info=True)
 
+    # 6b. Playbook for the shape of the request, and a skill reference the
+    # request names. Pushed, because smaller models do not call skill_load.
+    try:
+        from .playbooks import select_guidance
+
+        guidance = select_guidance(query, mode)
+        if guidance:
+            dynamic_parts.append(guidance)
+    except Exception:
+        logger.debug("Playbook selection failed", exc_info=True)
+
     # 7. Shared context from context bus
     if shared_context:
         dynamic_parts.append(shared_context)
