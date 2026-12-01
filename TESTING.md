@@ -11,7 +11,7 @@ Guide to checks and their evidence limits. The checked-in workflows and commands
 | Scenario suite reports | Scoring of supplied fixture data | Not a live-agent quality test |
 | Live judged replay | Real model behavior against recorded tool results | Provider credentials/API cost; no live cluster |
 | SRE-Bench simulation | Real agent behavior against an observing simulated backend | Provider credentials; checked-in simulation fixtures |
-| View render eval (nightly, non-gating) | What the view designer's dashboards look like when rendered: broken or empty widgets, overflow, a vision judge's score | Provider credentials, pulse-ui checkout, Chromium; `--scripted` checks the pipeline without them |
+| View render eval (weekday nightly, non-gating) | What the view designer's dashboards look like when rendered: broken or empty widgets, overflow, a vision judge's score | Provider credentials, pulse-ui checkout, Chromium; `--scripted` checks the pipeline without them |
 | Cluster acceptance | Actual proxy/RBAC/API/network/persistence/action behavior | Disposable OpenShift test environment |
 
 Offline fixture scores do not establish model quality. Unit tests commonly mock Kubernetes and, without provider credentials, use a stub async model. They do not prove deployment or authorization correctness on a cluster.
@@ -507,7 +507,7 @@ sre-bench verify sim.json --all
 sre-bench score sim.json --suite core --fail-on-gate
 ```
 
-### View render eval (nightly, non-gating)
+### View render eval (weekday nightly, non-gating)
 
 Every other view-designer check scores tool calls or the saved spec; this one
 looks at the page. `view-render-eval.yml` sends real dashboard requests to the
@@ -681,7 +681,7 @@ python -m sre_agent.evals.cli --audit-prompt --mode sre --format json --output a
 - The merge queue (`merge_group`)
 - Push to `main`
 - Push of version tags (`v*`)
-- Daily at 06:00 UTC (cron)
+- Weekdays at 06:00 UTC (cron). Weekdays only, to keep the live runs (about $2 each) within the Max 5x plan's monthly API credits; every merge still runs them in the queue
 - Manual dispatch (with option to run live LLM judge)
 
 **Lanes.** One job, `evals` (the required check), runs one of two lanes, chosen
@@ -690,10 +690,13 @@ by the `Select eval lane` step and printed at the top of the step summary:
 | Lane | Runs on | What runs |
 |------|---------|-----------|
 | fast | pull requests | lint, format, types, discipline, unit tests, version/docs checks, prompt reports, fixture reports, dry-run chat and investigation replays |
-| full | merge queue, push to `main`, tags, nightly, manual dispatch with `run_live_judge`, and pull requests labelled `run-live-evals` | fast, plus live judged replay, live investigation replay and the SRE-Bench sim gate |
+| full | merge queue, tags, nightly, manual dispatch with `run_live_judge`, pull requests labelled `run-live-evals`, and a push to `main` with no passing merge-queue run for that commit | fast, plus live judged replay, live investigation replay and the SRE-Bench sim gate |
 
 `main` is protected by a merge queue, so every change passes the full lane on
-the exact commit that lands before it reaches `main`. Pull requests no longer
+the exact commit that lands before it reaches `main`. The push to `main` that
+follows therefore takes the fast lane when the queue's eval run on that commit
+succeeded (looked up by SHA; the job has `actions: read`), instead of paying for
+the same live gates twice. A push that bypassed the queue still runs them. Pull requests no longer
 wait ~26 minutes for the live gates; add the `run-live-evals` label to run them
 on a PR (the label stays, so later pushes run the full lane too; remove it to
 go back). The live lanes need model credentials (see "Live model credentials" below), which GitHub provides to
@@ -710,7 +713,7 @@ its running evals; merge-queue, main, tag and nightly runs are never cancelled.
 
 Always-run checks include Ruff lint/format, Mypy, discipline rules, pytest, package-version/README consistency, and router-derived API-documentation coverage. Helm lint and Chart.yaml sync were removed with the charts.
 
-Offline fixture reports and prompt baseline comparisons are non-gating reports. Replay dry-run checks harness plumbing. **Live judged replay is gating** in the full lane (merge queue, push to main, tags, nightly, manual `run_live_judge`, or a pull request labelled `run-live-evals`); it fails if no model credentials are configured. The command uses `claude-haiku-5-5` (the model Pulse runs), concurrency 4, `--judge-min 60`, `--judge-samples 3`, and the checked-in replay baseline. The SRE-Bench simulation step supplies a separate behavioral gate under its workflow conditions. Inspect [.github/workflows/evals.yml](.github/workflows/evals.yml) for exact triggers and generated artifacts.
+Offline fixture reports and prompt baseline comparisons are non-gating reports. Replay dry-run checks harness plumbing. **Live judged replay is gating** in the full lane (merge queue, tags, nightly, a push to main the queue did not test, manual `run_live_judge`, or a pull request labelled `run-live-evals`); it fails if no model credentials are configured. The command uses `claude-haiku-5-5` (the model Pulse runs), concurrency 4, `--judge-min 60`, `--judge-samples 3`, and the checked-in replay baseline. The SRE-Bench simulation step supplies a separate behavioral gate under its workflow conditions. Inspect [.github/workflows/evals.yml](.github/workflows/evals.yml) for exact triggers and generated artifacts.
 
 ### Artifacts
 
