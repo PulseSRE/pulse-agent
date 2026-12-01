@@ -844,6 +844,9 @@ async def run_agent_streaming(
 
     settings = get_settings()
     model = settings.agent.model
+    from .turn_checks import TurnChecks, with_note
+
+    checks = TurnChecks(enabled=bool(getattr(settings.agent, "turn_checks", True)))
     max_tokens = settings.agent.max_tokens
     use_harness = settings.agent.harness
 
@@ -1104,6 +1107,19 @@ async def run_agent_streaming(
         # API call succeeded — reset circuit breaker
         _circuit_breaker.record_success()
 
+        if response.stop_reason == "end_turn" and iterations < MAX_ITERATIONS and not budget.exhausted():
+            # A change made this turn and never read back: one more turn to
+            # read it, so the answer reports the result rather than the intent.
+            nudge = checks.completion_nudge()
+            if nudge:
+                logger.info("Turn check: write not verified, asking for a read-back")
+                messages.append({"role": "assistant", "content": _sanitize_content(response.content)})
+                messages.append({"role": "user", "content": nudge})
+                if full_text_parts:
+                    full_text_parts.append("\n\n")
+                    await event_bus.on_text("\n\n")
+                continue
+
         if response.stop_reason not in ("tool_use", "pause_turn"):
             # end_turn, max_tokens, refusal, stop_sequence: the turn is over.
             # The response is not appended: the caller appends the final text,
@@ -1355,6 +1371,15 @@ async def run_agent_streaming(
                 content = result_content(redact_credentials(text))
                 if label_tool_calls:
                     content = _label_result(content, call_refs.get(block.id, ""), block.name)
+                content = with_note(
+                    content,
+                    checks.note_for(
+                        block.name,
+                        block.input,
+                        is_write=block.name in write_tools,
+                        ok=block.id not in failed_ids,
+                    ),
+                )
                 result_block: dict[str, Any] = {
                     "type": "tool_result",
                     "tool_use_id": block.id,

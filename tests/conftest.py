@@ -273,6 +273,10 @@ def _set_test_db_url(monkeypatch):
     # directly and is unaffected) -- this just gets the mocked transport back in
     # play. Set before _reset_settings() so the cached Settings pick it up.
     monkeypatch.setenv("PULSE_AGENT_PROMETHEUS_INSECURE", "true")
+    # Turn checks add a model call after an unverified write, which every
+    # scripted-response test would have to plan for. Off by default here;
+    # tests/test_turn_checks.py turns them on and tests them in the loop.
+    monkeypatch.setenv("PULSE_AGENT_TURN_CHECKS", "false")
     from sre_agent.config import _reset_settings
 
     _reset_settings()
