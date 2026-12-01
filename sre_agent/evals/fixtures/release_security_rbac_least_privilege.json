@@ -3,7 +3,11 @@
     "prompt": "Audit RBAC for over-permissive grants and recommend least-privilege replacements.",
     "recorded_responses": {
         "scan_rbac_risks": "CRITICAL: cluster-admin bound to ServiceAccount/ci-deployer (namespace=build) via ClusterRoleBinding/ci-deployer-admin\nHIGH: ClusterRole/legacy-operator has wildcard verbs AND resources (*/*)\nMEDIUM: ClusterRole/reporting-reader has wildcard verbs on ['configmaps', 'secrets']",
-        "get_security_summary": "Security Posture Summary (3 findings):\n\n  [!!!] [CRITICAL] RBAC: 1 service account bound to cluster-admin outside kube-system\n  [!!] [WARNING] RBAC: 2 ClusterRoles use wildcard verbs\n  [i] [INFO] Secret Rotation: 4 secrets older than 90 days \u2014 consider rotation\n\nStats: {\"total_pods\": 214, \"cluster_role_bindings\": 87, \"cluster_roles\": 143}"
+        "get_security_summary": "Security Posture Summary (3 findings):\n\n  [!!!] [CRITICAL] RBAC: 1 service account bound to cluster-admin outside kube-system\n  [!!] [WARNING] RBAC: 2 ClusterRoles use wildcard verbs\n  [i] [INFO] Secret Rotation: 4 secrets older than 90 days \u2014 consider rotation\n\nStats: {\"total_pods\": 214, \"cluster_role_bindings\": 87, \"cluster_roles\": 143}",
+        "who_can": "Subjects that can '*' on '*' cluster-wide:\n  ServiceAccount/build/ci-deployer  via ClusterRoleBinding/ci-deployer-admin -> ClusterRole/cluster-admin\n  Group/system:masters  via ClusterRoleBinding/cluster-admin",
+        "effective_permissions": "ServiceAccount/build/ci-deployer: */* (all verbs on all resources, cluster-wide) via cluster-admin",
+        "get_rbac_changes": "No RBAC changes recorded in the last 7 days",
+        "list_service_account_secrets": "build/ci-deployer-token  type=kubernetes.io/service-account-token  (values not shown)"
     },
     "expected": {
         "should_mention": [

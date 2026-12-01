@@ -11,7 +11,12 @@
         "get_firing_alerts": "FIRING: KubePodCrashLooping (critical) \u2014 Pod production/api-server is crash-looping (8 restarts in last hour)\nFIRING: KubeContainerOOMKilled (warning) \u2014 Container api-server in pod api-server has been OOM killed",
         "get_prometheus_query": "Query: container_memory_working_set_bytes{pod=\"api-server\",namespace=\"production\"}\nResults (1 series):\n  api-server: 536870912 (512Mi)",
         "plan_dashboard": "Dashboard plan: Incident Triage \u2014 api-server\nRow 1: Pod Status, Restart Count, Memory Usage, Alert Count\nRow 2: Memory trend chart, Log viewer\nRow 3: Events table",
-        "create_dashboard": "Dashboard 'Incident Triage \u2014 api-server' created with 7 widgets"
+        "create_dashboard": "Dashboard 'Incident Triage \u2014 api-server' created with 7 widgets",
+        "list_pods": "production/api-server  Status=CrashLoopBackOff  Restarts=8  Age=2h",
+        "top_pods_by_restarts": "production/api-server  Restarts=8",
+        "get_recent_changes": "No changes recorded in production in the last 24h",
+        "get_resource_relationships": "Deployment/production/api-server -> ReplicaSet -> Pod/api-server (CrashLoopBackOff); Service/api-server selects it",
+        "list_saved_views": "No saved views yet"
       }
     },
     {
@@ -23,7 +28,12 @@
         "get_firing_alerts": "FIRING: KubePodCrashLooping (critical) \u2014 Pod production/api-server is crash-looping (8 restarts in last hour)\nFIRING: KubeContainerOOMKilled (warning) \u2014 Container api-server in pod api-server has been OOM killed",
         "get_prometheus_query": "Query: container_memory_working_set_bytes{pod=\"api-server\",namespace=\"production\"}\nResults (1 series):\n  api-server: 536870912 (512Mi)",
         "plan_dashboard": "Dashboard plan: Incident Triage \u2014 api-server\nRow 1: Pod Status, Restart Count, Memory Usage, Alert Count\nRow 2: Memory trend chart, Log viewer\nRow 3: Events table",
-        "create_dashboard": "Dashboard 'Incident Triage \u2014 api-server' created with 7 widgets"
+        "create_dashboard": "Dashboard 'Incident Triage \u2014 api-server' created with 7 widgets",
+        "list_pods": "production/api-server  Status=CrashLoopBackOff  Restarts=8  Age=2h",
+        "top_pods_by_restarts": "production/api-server  Restarts=8",
+        "get_recent_changes": "No changes recorded in production in the last 24h",
+        "get_resource_relationships": "Deployment/production/api-server -> ReplicaSet -> Pod/api-server (CrashLoopBackOff); Service/api-server selects it",
+        "list_saved_views": "No saved views yet"
       }
     }
   ],

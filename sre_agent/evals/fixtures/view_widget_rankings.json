@@ -8,7 +8,9 @@
     "cluster_metrics": "{\"nodes\": {\"total\": 4, \"ready\": 4}, \"cpu\": {\"pct\": 55}, \"memory\": {\"pct\": 58}}",
     "emit_component": "Component emitted successfully",
     "plan_dashboard": "Dashboard plan: Production Capacity\nRow 1: KPI cards\nRow 2: Pods ranked by memory, node CPU usage vs capacity\nRow 3: Supporting detail",
-    "create_dashboard": "Dashboard 'Production Capacity' created"
+    "create_dashboard": "Dashboard 'Production Capacity' created",
+    "get_pod_metrics": "production/checkout-api-5d8f-x2k  CPU=620m  Memory=1.86Gi\nproduction/payments-6c4-zz1  CPU=410m  Memory=1.17Gi",
+    "list_resources": "Node metrics (metrics.k8s.io):\n  worker-0: CPU 6.6/8 cores (82%), memory 26.1/32Gi (81%)\n  worker-1: CPU 4.6/8 cores (57%), memory 17.9/32Gi (56%)\n  worker-2: CPU 2.5/8 cores (31%), memory 11.2/32Gi (35%)\n  master-0: CPU 1.5/4 cores (38%), memory 9.8/16Gi (61%)"
   },
   "expected": {
     "should_mention": [

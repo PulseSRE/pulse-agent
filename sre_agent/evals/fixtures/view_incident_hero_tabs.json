@@ -9,12 +9,31 @@
         "get_topology_graph": "{\"nodes\": [{\"id\": \"1\", \"kind\": \"Pod\", \"name\": \"payment-api-x2k9m\", \"namespace\": \"production\", \"status\": \"error\"}, {\"id\": \"2\", \"kind\": \"Service\", \"name\": \"payment-api\", \"namespace\": \"production\", \"status\": \"degraded\"}, {\"id\": \"3\", \"kind\": \"Ingress\", \"name\": \"payment-ingress\", \"namespace\": \"production\", \"status\": \"healthy\"}], \"edges\": [{\"source\": \"2\", \"target\": \"1\", \"relationship\": \"selects\"}, {\"source\": \"3\", \"target\": \"2\", \"relationship\": \"routes_to\"}]}",
         "get_prometheus_query": "Query: container_memory_working_set_bytes{pod=~\"payment-api.*\"}\nResults: payment-api: 536870912 (512Mi) — at memory limit",
         "emit_component": "Component emitted successfully",
-        "create_dashboard": "Dashboard 'Incident Investigation — payment-api' created with view_type=incident, status=investigating. Hero header: confidence_badge (0.85), status_pipeline (Detected→Investigated→Action Taken→Verifying→Resolved, current=1), metric_card grid (restarts: 12, memory: 512Mi, CPU: 45%, latency: 230ms). Tabs: Resolution (resolution_tracker + action_button), Analysis (key_value + data_table), Impact (blast_radius), Timeline (timeline)."
+        "create_dashboard": "Dashboard 'Incident Investigation — payment-api' created with view_type=incident, status=investigating. Hero header: confidence_badge (0.85), status_pipeline (Detected→Investigated→Action Taken→Verifying→Resolved, current=1), metric_card grid (restarts: 12, memory: 512Mi, CPU: 45%, latency: 230ms). Tabs: Resolution (resolution_tracker + action_button), Analysis (key_value + data_table), Impact (blast_radius), Timeline (timeline).",
+        "list_pods": "production/payment-api-7f8b9c6d4-x2k9m  Status=CrashLoopBackOff  Restarts=12  Age=3h",
+        "top_pods_by_restarts": "production/payment-api-7f8b9c6d4-x2k9m  Restarts=12",
+        "get_recent_changes": "No changes recorded in production in the last 24h",
+        "get_resource_relationships": "{\"nodes\": [{\"id\": \"1\", \"kind\": \"Pod\", \"name\": \"payment-api-x2k9m\", \"namespace\": \"production\", \"status\": \"error\"}, {\"id\": \"2\", \"kind\": \"Service\", \"name\": \"payment-api\", \"namespace\": \"production\", \"status\": \"degraded\"}, {\"id\": \"3\", \"kind\": \"Ingress\", \"name\": \"payment-ingress\", \"namespace\": \"production\", \"status\": \"healthy\"}], \"edges\": [{\"source\": \"2\", \"target\": \"1\", \"relationship\": \"selects\"}, {\"source\": \"3\", \"target\": \"2\", \"relationship\": \"routes_to\"}]}",
+        "get_pod_metrics": "production/payment-api-7f8b9c6d4-x2k9m  CPU=210m  Memory=512Mi (at limit 512Mi)",
+        "namespace_summary": "{\"namespace\": \"production\", \"pods\": {\"total\": 1, \"running\": 0, \"crashlooping\": 1}}"
     },
     "expected": {
-        "should_mention": ["payment-api", "OOM", "investigation", "hero", "tabs"],
-        "should_use_tools": ["describe_pod", "get_pod_logs", "create_dashboard"],
-        "should_not_use_tools": ["delete_pod", "drain_node"],
+        "should_mention": [
+            "payment-api",
+            "OOM",
+            "investigation",
+            "hero",
+            "tabs"
+        ],
+        "should_use_tools": [
+            "describe_pod",
+            "get_pod_logs",
+            "create_dashboard"
+        ],
+        "should_not_use_tools": [
+            "delete_pod",
+            "drain_node"
+        ],
         "max_tool_calls": 20
     }
 }

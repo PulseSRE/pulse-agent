@@ -9,7 +9,9 @@
     "get_events": "LAST SEEN  TYPE     REASON            OBJECT\n5m         Normal   ScalingReplicaSet deployment/checkout-api",
     "emit_component": "Component emitted successfully",
     "plan_dashboard": "Dashboard plan: checkout-api\nRow 1: Ownership and dependencies\nRow 2: Logs and config, switchable",
-    "create_dashboard": "Dashboard 'checkout-api' created"
+    "create_dashboard": "Dashboard 'checkout-api' created",
+    "list_resources": "production/checkout-api  Ready=2/2  Updated=2  Available=2  Image=quay.io/shop/checkout:v2.4.1",
+    "describe_pod": "{\"name\": \"checkout-api-5d8f-x2k\", \"namespace\": \"production\", \"status\": \"Running\", \"containers\": [{\"name\": \"checkout-api\", \"image\": \"quay.io/shop/checkout:v2.4.1\", \"ready\": true, \"restarts\": 0}]}"
   },
   "expected": {
     "should_mention": [
