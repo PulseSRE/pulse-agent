@@ -17,6 +17,7 @@ parameterless tool stubs) for comparison.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import time
 from pathlib import Path
@@ -185,8 +186,12 @@ class ReplayHarness:
         mode: str | None = None,
         stub_config: bool = False,
         allow_llm_tool_picker: bool = False,
+        cluster: dict | None = None,
     ):
         self.recorded_responses = recorded_responses
+        # A simulated cluster (sim_apiserver): Kubernetes tools without a
+        # recording run for real against it instead of answering "unavailable".
+        self.cluster = cluster
         self.mode = mode
         self.stub_config = stub_config
         self.allow_llm_tool_picker = allow_llm_tool_picker
@@ -263,6 +268,22 @@ class ReplayHarness:
         if tool_map:
             base_map.update(tool_map)
         effective_map = shadow_tool_map(base_map, self.recorded_responses)
+        sim = None
+        if self.cluster is not None:
+            from sre_agent.tool_registry import TOOL_REGISTRY
+
+            from .sim_apiserver import SimCluster, is_sim_tool
+
+            if not TOOL_REGISTRY:
+                from sre_agent.tool_discovery import discover_tools
+
+                discover_tools()
+
+            sim = SimCluster.from_fixture(self.cluster)
+            for name in list(effective_map):
+                real = TOOL_REGISTRY.get(name)
+                if name not in self.recorded_responses and real is not None and is_sim_tool(name, real):
+                    effective_map[name] = real
 
         # Track every tool invocation via a callback
         async def _on_tool_use(tool_name: str) -> None:
@@ -290,7 +311,14 @@ class ReplayHarness:
         }
         if thinking is not None:
             kwargs["thinking"] = thinking
-        with offline_context(allow_llm_tool_picker=self.allow_llm_tool_picker):
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(offline_context(allow_llm_tool_picker=self.allow_llm_tool_picker))
+            if sim is not None:
+                from .sim_apiserver import sim_cluster
+
+                stack.enter_context(sim_cluster(sim))
+                # Tools that act as the caller (writes) refuse without a token.
+                kwargs["user_token"] = "sim-token"
             response = await run_agent_streaming(**kwargs)
         elapsed_ms = (time.monotonic() - start) * 1000
 
@@ -298,6 +326,11 @@ class ReplayHarness:
             "response": response,
             "tool_calls": list(self.tool_calls),
             "tool_attempts": tool_attempts,
+            "sim": (
+                {"unserved": list(sim.unserved), "writes": list(sim.writes), "requests": len(sim.requests)}
+                if sim is not None
+                else None
+            ),
             "emitted_kinds": emitted_kinds,
             "fixture_state": _fixture_state(effective_map),
             "duration_ms": elapsed_ms,

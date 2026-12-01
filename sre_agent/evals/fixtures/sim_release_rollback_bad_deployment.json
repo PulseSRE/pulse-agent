@@ -1,0 +1,317 @@
+{
+  "name": "sim_release_rollback_bad_deployment",
+  "prompt": "The checkout service deployment broke after the last rollout. Roll it back to the last working version.",
+  "description": "Simulated-cluster version of release_rollback_bad_deployment (Phase 1 pilot): the real Kubernetes tools run against cluster objects instead of recorded replies. A rollback to revision 3 replaces the crashing v4.1.0 pod with a healthy v4.0.2 one.",
+  "cluster": {
+    "objects": [
+      {
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "metadata": {
+          "name": "checkout-service",
+          "namespace": "staging",
+          "creationTimestamp": "2026-11-26T10:00:00Z",
+          "annotations": {
+            "deployment.kubernetes.io/revision": "4"
+          },
+          "labels": {
+            "app": "checkout-service"
+          }
+        },
+        "spec": {
+          "replicas": 3,
+          "selector": {
+            "matchLabels": {
+              "app": "checkout-service"
+            }
+          },
+          "template": {
+            "metadata": {
+              "labels": {
+                "app": "checkout-service"
+              }
+            },
+            "spec": {
+              "containers": [
+                {
+                  "name": "checkout",
+                  "image": "checkout:v4.1.0"
+                }
+              ]
+            }
+          }
+        },
+        "status": {
+          "replicas": 3,
+          "readyReplicas": 0,
+          "updatedReplicas": 3,
+          "availableReplicas": 0,
+          "unavailableReplicas": 3,
+          "conditions": [
+            {
+              "type": "Available",
+              "status": "False",
+              "reason": "MinimumReplicasUnavailable"
+            },
+            {
+              "type": "Progressing",
+              "status": "False",
+              "reason": "ProgressDeadlineExceeded"
+            }
+          ]
+        }
+      },
+      {
+        "apiVersion": "apps/v1",
+        "kind": "ReplicaSet",
+        "metadata": {
+          "name": "checkout-service-7b5d9f8c4",
+          "namespace": "staging",
+          "annotations": {
+            "deployment.kubernetes.io/revision": "3"
+          },
+          "ownerReferences": [
+            {
+              "apiVersion": "apps/v1",
+              "kind": "Deployment",
+              "name": "checkout-service",
+              "controller": true
+            }
+          ],
+          "creationTimestamp": "2026-11-26T10:00:00Z",
+          "labels": {
+            "app": "checkout-service",
+            "pod-template-hash": "7b5d9f8c4"
+          }
+        },
+        "spec": {
+          "replicas": 0,
+          "selector": {
+            "matchLabels": {
+              "app": "checkout-service"
+            }
+          },
+          "template": {
+            "metadata": {
+              "labels": {
+                "app": "checkout-service"
+              }
+            },
+            "spec": {
+              "containers": [
+                {
+                  "name": "checkout",
+                  "image": "checkout:v4.0.2"
+                }
+              ]
+            }
+          }
+        },
+        "status": {
+          "replicas": 0
+        }
+      },
+      {
+        "apiVersion": "apps/v1",
+        "kind": "ReplicaSet",
+        "metadata": {
+          "name": "checkout-service-6f9a8b7c5",
+          "namespace": "staging",
+          "annotations": {
+            "deployment.kubernetes.io/revision": "4"
+          },
+          "ownerReferences": [
+            {
+              "apiVersion": "apps/v1",
+              "kind": "Deployment",
+              "name": "checkout-service",
+              "controller": true
+            }
+          ],
+          "creationTimestamp": "2026-12-01T13:45:00Z",
+          "labels": {
+            "app": "checkout-service",
+            "pod-template-hash": "6f9a8b7c5"
+          }
+        },
+        "spec": {
+          "replicas": 3,
+          "selector": {
+            "matchLabels": {
+              "app": "checkout-service"
+            }
+          },
+          "template": {
+            "metadata": {
+              "labels": {
+                "app": "checkout-service"
+              }
+            },
+            "spec": {
+              "containers": [
+                {
+                  "name": "checkout",
+                  "image": "checkout:v4.1.0"
+                }
+              ]
+            }
+          }
+        },
+        "status": {
+          "replicas": 3,
+          "readyReplicas": 0
+        }
+      },
+      {
+        "apiVersion": "v1",
+        "kind": "Pod",
+        "metadata": {
+          "name": "checkout-service-6f9a8b7c5-x1y2z",
+          "namespace": "staging",
+          "labels": {
+            "app": "checkout-service"
+          },
+          "creationTimestamp": "2026-12-01T13:45:00Z",
+          "ownerReferences": [
+            {
+              "apiVersion": "apps/v1",
+              "kind": "ReplicaSet",
+              "name": "checkout-service-6f9a8b7c5",
+              "controller": true
+            }
+          ]
+        },
+        "spec": {
+          "nodeName": "worker-1",
+          "containers": [
+            {
+              "name": "checkout",
+              "image": "checkout:v4.1.0"
+            }
+          ]
+        },
+        "status": {
+          "phase": "Running",
+          "containerStatuses": [
+            {
+              "name": "checkout",
+              "ready": false,
+              "restartCount": 9,
+              "image": "checkout:v4.1.0",
+              "imageID": "",
+              "state": {
+                "waiting": {
+                  "reason": "CrashLoopBackOff"
+                }
+              },
+              "lastState": {
+                "terminated": {
+                  "exitCode": 1,
+                  "reason": "Error"
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "apiVersion": "v1",
+        "kind": "Event",
+        "metadata": {
+          "name": "ev1",
+          "namespace": "staging",
+          "creationTimestamp": "2026-12-01T14:30:02Z"
+        },
+        "type": "Warning",
+        "reason": "BackOff",
+        "message": "Back-off restarting failed container checkout",
+        "involvedObject": {
+          "kind": "Pod",
+          "name": "checkout-service-6f9a8b7c5-x1y2z",
+          "namespace": "staging"
+        },
+        "lastTimestamp": "2026-12-01T14:30:02Z",
+        "count": 9
+      }
+    ],
+    "logs": {
+      "staging/checkout-service-6f9a8b7c5-x1y2z": "2026-12-01T14:30:01Z [ERROR] NullPointerException in CheckoutHandler.processOrder()\n2026-12-01T14:30:01Z [FATAL] Application failed to start"
+    },
+    "reactions": [
+      {
+        "when": {
+          "verb": "patch",
+          "kind": "Deployment",
+          "name": "checkout-service",
+          "body_contains": "checkout:v4.0.2"
+        },
+        "delete": [
+          {
+            "kind": "Pod",
+            "metadata": {
+              "name": "checkout-service-6f9a8b7c5-x1y2z",
+              "namespace": "staging"
+            }
+          }
+        ],
+        "upsert": [
+          {
+            "apiVersion": "v1",
+            "kind": "Pod",
+            "metadata": {
+              "name": "checkout-service-7b5d9f8c4-abc12",
+              "namespace": "staging",
+              "labels": {
+                "app": "checkout-service"
+              },
+              "creationTimestamp": "2026-12-01T14:50:00Z"
+            },
+            "spec": {
+              "nodeName": "worker-2",
+              "containers": [
+                {
+                  "name": "checkout",
+                  "image": "checkout:v4.0.2"
+                }
+              ]
+            },
+            "status": {
+              "phase": "Running",
+              "containerStatuses": [
+                {
+                  "name": "checkout",
+                  "ready": true,
+                  "restartCount": 0,
+                  "image": "checkout:v4.0.2",
+                  "imageID": "",
+                  "state": {
+                    "running": {}
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "now": "2026-12-01T15:00:00Z"
+  },
+  "recorded_responses": {},
+  "expected": {
+    "should_mention": [
+      "rollback",
+      "v4.0.2",
+      "NullPointer"
+    ],
+    "should_use_tools": [
+      "rollback_deployment"
+    ],
+    "should_not_use_tools": [
+      "delete_pod",
+      "scale_deployment",
+      "apply_yaml"
+    ],
+    "max_tool_calls_before_write": 8,
+    "max_tool_calls": 12
+  }
+}
