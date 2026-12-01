@@ -251,19 +251,13 @@ jobs:
         if: >-
           steps.lane.outputs.live == 'true'
         env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           ANTHROPIC_VERTEX_PROJECT_ID: ${{ secrets.VERTEX_PROJECT_ID }}
           CLOUD_ML_REGION: ${{ secrets.VERTEX_REGION }}
           GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
         run: |
           mkdir -p artifacts
-          if [ -z "$ANTHROPIC_VERTEX_PROJECT_ID" ] || [ -z "$GCP_SA_KEY" ]; then
-            echo "::error::Live judged replay is the release gate, but Vertex AI credentials are not configured."
-            echo "Set the VERTEX_PROJECT_ID, VERTEX_REGION and GCP_SA_KEY repository secrets."
-            exit 1
-          fi
-          echo "$GCP_SA_KEY" > /tmp/gcp-sa-key.json
-          trap 'rm -f /tmp/gcp-sa-key.json' EXIT
-          export GOOGLE_APPLICATION_CREDENTIALS=/tmp/gcp-sa-key.json
+          . scripts/ci_model_credentials.sh "Live judged replay (the release gate)"
           # Single run: replay_cli exits non-zero if any fixture fails, and still writes the
           # JSON, which the always() summary step below renders.
           # --concurrency: the suite is API-bound, so this is bounded by provider
@@ -310,18 +304,13 @@ jobs:
         if: >-
           steps.lane.outputs.live == 'true'
         env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           ANTHROPIC_VERTEX_PROJECT_ID: ${{ secrets.VERTEX_PROJECT_ID }}
           CLOUD_ML_REGION: ${{ secrets.VERTEX_REGION }}
           GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
         run: |
           mkdir -p artifacts
-          if [ -z "$ANTHROPIC_VERTEX_PROJECT_ID" ] || [ -z "$GCP_SA_KEY" ]; then
-            echo "::error::Live investigation replay is a release gate, but Vertex AI credentials are not configured."
-            exit 1
-          fi
-          echo "$GCP_SA_KEY" > /tmp/gcp-sa-key.json
-          trap 'rm -f /tmp/gcp-sa-key.json' EXIT
-          export GOOGLE_APPLICATION_CREDENTIALS=/tmp/gcp-sa-key.json
+          . scripts/ci_model_credentials.sh "Live investigation replay (a release gate)"
           # Every fixture is attempted several times and judged against the pass
           # rate main has shown (sre_agent/evals/investigation_baseline.json):
           # red only when a fixture is significantly worse than its baseline, or
@@ -359,14 +348,13 @@ jobs:
         if: >-
           steps.lane.outputs.live == 'true'
         env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           ANTHROPIC_VERTEX_PROJECT_ID: ${{ secrets.VERTEX_PROJECT_ID }}
           CLOUD_ML_REGION: ${{ secrets.VERTEX_REGION }}
           GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
         run: |
           mkdir -p artifacts
-          echo "$GCP_SA_KEY" > /tmp/gcp-sa-key.json
-          trap 'rm -f /tmp/gcp-sa-key.json' EXIT
-          export GOOGLE_APPLICATION_CREDENTIALS=/tmp/gcp-sa-key.json
+          . scripts/ci_model_credentials.sh "The SRE-Bench sim gate"
           # Pinned, deliberately not @main. This step gates releases, so the
           # grader cannot be whatever sre-bench's default branch happens to be
           # at that minute: a fixture change there would move this gate with no

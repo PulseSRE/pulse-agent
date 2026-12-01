@@ -62,17 +62,12 @@ jobs:
 
       - name: Run the fixture repeatedly
         env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           ANTHROPIC_VERTEX_PROJECT_ID: ${{ secrets.VERTEX_PROJECT_ID }}
           CLOUD_ML_REGION: ${{ secrets.VERTEX_REGION }}
           GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
         run: |
-          if [ -z "$ANTHROPIC_VERTEX_PROJECT_ID" ] || [ -z "$GCP_SA_KEY" ]; then
-            echo "::error::Vertex AI credentials are not configured."
-            exit 1
-          fi
-          echo "$GCP_SA_KEY" > /tmp/gcp-sa-key.json
-          trap 'rm -f /tmp/gcp-sa-key.json' EXIT
-          export GOOGLE_APPLICATION_CREDENTIALS=/tmp/gcp-sa-key.json
+          . scripts/ci_model_credentials.sh "The repeated investigation run"
           mkdir -p artifacts/repeat
           # Four at a time: API-bound, and within the provider's rate limits.
           seq 1 "$REPEAT" | xargs -P 4 -I{} sh -c \

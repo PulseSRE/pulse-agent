@@ -4,6 +4,8 @@ All notable changes to Pulse Agent are documented in this file.
 
 ## Unreleased
 
+- **CI: the live-model gates can run on an Anthropic API key.** Every live step (judged replay, investigation replay, SRE-Bench sim, view-render eval, the repeated investigation run) uses the Anthropic API when an `ANTHROPIC_API_KEY` secret is set, else Vertex AI as before, else fails saying which secrets are missing (`scripts/ci_model_credentials.sh`). The Vertex service account was deleted on 2026-11-17, so every live run since has failed and the merge queue could not land agent changes. Gates, fixtures, attempts and the model are unchanged.
+
 ## v2.39.0 (2026-11-14)
 
 Pairs with pulse-ui v2.39.0 and pulse-operator v2.39.0: from this release the three repositories share one version number. **On an operator install, two features need operator grants that are not in operator v2.39.0** (pulse-operator#135, held by a base-image scan): the `cloud_credentials` scanner reports itself degraded instead of explaining `cloud-credential`, and the Inbox's "operator updates awaiting approval" generator gets 403 listing InstallPlans with the agent service account (chat's `list_pending_installplans`/`approve_installplan` use the person's own token and are unaffected). Both work once that operator change ships; the agent already withholds the MCP sidecar's exec tools on its side (#256). No database migrations since v2.38.1.
