@@ -11,19 +11,16 @@ import json
 import logging
 from dataclasses import dataclass, field
 
+from .config import DEFAULT_MODEL, configured_model
+
 logger = logging.getLogger("pulse_agent.synthesis")
 
-SYNTHESIS_MODEL = "claude-sonnet-5"  # fallback only; see _synthesis_model()
+SYNTHESIS_MODEL = DEFAULT_MODEL  # fallback only; see _synthesis_model()
 
 
 def _synthesis_model() -> str:
     """The configured model. A hard-coded id ignored PULSE_AGENT_MODEL and broke on Vertex ids."""
-    try:
-        from .config import get_settings
-
-        return get_settings().agent.model or SYNTHESIS_MODEL
-    except Exception:
-        return SYNTHESIS_MODEL
+    return configured_model()
 
 
 @dataclass

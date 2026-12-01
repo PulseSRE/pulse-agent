@@ -396,11 +396,12 @@ def _llm_classify(query: str):
 
     try:
         from .agent import borrow_client
+        from .config import configured_model
 
         with borrow_client() as client:
             skill_options = "\n".join(f"- {s.name}: {s.description}" for s in skills.values())
             response = client.messages.create(
-                model="claude-sonnet-5",
+                model=configured_model(),
                 max_tokens=20,
                 messages=[
                     {

@@ -225,7 +225,7 @@ export ANTHROPIC_API_KEY=sk-ant-...
 | `ANTHROPIC_VERTEX_PROJECT_ID` | GCP project for Vertex AI | required* |
 | `CLOUD_ML_REGION` | GCP region | required* |
 | `ANTHROPIC_API_KEY` | Direct Anthropic API key | required* |
-| `PULSE_AGENT_MODEL` | Claude model | `claude-sonnet-5` |
+| `PULSE_AGENT_MODEL` | Claude model | `claude-haiku-5-5` |
 | `PULSE_AGENT_DATABASE_URL` | PostgreSQL connection URL | required for full features |
 | `PULSE_AGENT_MEMORY` | Enable self-improving memory | `1` (enabled) |
 | `PULSE_AGENT_AUTOFIX_ENABLED` | Enable monitor auto-fix | `true` |

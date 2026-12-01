@@ -276,7 +276,7 @@ Repository agent definitions with hooks in `.claude/settings.json`:
 | `ANTHROPIC_VERTEX_PROJECT_ID` | GCP project for Vertex AI | required* |
 | `CLOUD_ML_REGION` | GCP region | required* |
 | `ANTHROPIC_API_KEY` | Direct Anthropic API key | required* |
-| `PULSE_AGENT_MODEL` | Claude model | `claude-sonnet-5` |
+| `PULSE_AGENT_MODEL` | Claude model (the live eval gates test the same one; see `DEFAULT_MODEL` in `config.py`) | `claude-haiku-5-5` |
 | `PULSE_AGENT_MULTI_SKILL` | Enable parallel multi-skill routing | `true` |
 | `PULSE_AGENT_MULTI_SKILL_MAX` | Max concurrent skills | `2` |
 | `PULSE_AGENT_MULTI_SKILL_THRESHOLD` | ORCA score gap for multi-skill activation | `0.15` |

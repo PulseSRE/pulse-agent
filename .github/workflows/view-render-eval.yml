@@ -58,7 +58,7 @@ jobs:
           --health-retries 5
     env:
       WS_TOKEN: render-eval-token
-      PULSE_AGENT_MODEL: claude-sonnet-5
+      PULSE_AGENT_MODEL: claude-haiku-5-5  # = DEFAULT_MODEL in sre_agent/config.py
       JUDGE_MODEL: claude-sonnet-5
       ART: artifacts/view-render
     steps:
@@ -101,20 +101,29 @@ jobs:
       - name: Choose model
         id: mode
         env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           ANTHROPIC_VERTEX_PROJECT_ID: ${{ secrets.VERTEX_PROJECT_ID }}
           GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
         run: |
+          # Provider as in scripts/ci_model_credentials.sh: the Anthropic API
+          # when ANTHROPIC_API_KEY is set, else Vertex AI.
+          if [ -n "$ANTHROPIC_API_KEY" ]; then provider=anthropic
+          elif [ -n "$ANTHROPIC_VERTEX_PROJECT_ID" ] && [ -n "$GCP_SA_KEY" ]; then provider=vertex
+          else provider=none; fi
+          echo "provider=$provider" >> "$GITHUB_OUTPUT"
           if [ "${{ github.event_name }}" = "pull_request" ] || [ "${{ inputs.scripted }}" = "true" ]; then
             echo "scripted=true" >> "$GITHUB_OUTPUT"
-          elif [ -z "$ANTHROPIC_VERTEX_PROJECT_ID" ] || [ -z "$GCP_SA_KEY" ]; then
-            echo "::warning::Vertex AI credentials are not configured; running the scripted model. Scores will not reflect the model."
+          elif [ "$provider" = none ]; then
+            echo "::warning::No model credentials are configured; running the scripted model. Scores will not reflect the model."
             echo "scripted=true" >> "$GITHUB_OUTPUT"
           else
+            echo "Model provider: $provider"
             echo "scripted=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Start mock cluster, agent and UI
         env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           ANTHROPIC_VERTEX_PROJECT_ID: ${{ secrets.VERTEX_PROJECT_ID }}
           CLOUD_ML_REGION: ${{ secrets.VERTEX_REGION }}
           GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
@@ -143,8 +152,12 @@ jobs:
             # agent prefers Vertex whenever a project and region are set.
             unset_env+=(-u ANTHROPIC_VERTEX_PROJECT_ID -u CLOUD_ML_REGION)
             agent_env+=(ANTHROPIC_API_KEY=scripted ANTHROPIC_BASE_URL=http://127.0.0.1:18003)
+          elif [ "${{ steps.mode.outputs.provider }}" = "anthropic" ]; then
+            # The agent prefers Vertex whenever a project and region are set.
+            unset_env+=(-u ANTHROPIC_VERTEX_PROJECT_ID -u CLOUD_ML_REGION)
           else
-            echo "$GCP_SA_KEY" > "$RUNNER_TEMP/gcp-sa-key.json"
+            ( umask 077 && printf '%s' "$GCP_SA_KEY" > "$RUNNER_TEMP/gcp-sa-key.json" )
+            unset_env+=(-u ANTHROPIC_API_KEY)
             agent_env+=(GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/gcp-sa-key.json")
           fi
           env "${unset_env[@]}" "${agent_env[@]}" pulse-agent-api > "$ART/logs/agent.log" 2>&1 &
@@ -164,6 +177,7 @@ jobs:
 
       - name: Run eval
         env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           ANTHROPIC_VERTEX_PROJECT_ID: ${{ secrets.VERTEX_PROJECT_ID }}
           CLOUD_ML_REGION: ${{ secrets.VERTEX_REGION }}
         run: |
@@ -171,7 +185,12 @@ jobs:
           if [ "${{ steps.mode.outputs.scripted }}" = "true" ]; then
             args+=(--scripted --timeout 120)
           else
-            export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/gcp-sa-key.json"
+            if [ "${{ steps.mode.outputs.provider }}" = "anthropic" ]; then
+              unset ANTHROPIC_VERTEX_PROJECT_ID CLOUD_ML_REGION
+            else
+              unset ANTHROPIC_API_KEY
+              export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/gcp-sa-key.json"
+            fi
             args+=(--model "$PULSE_AGENT_MODEL" --judge-model "$JUDGE_MODEL" --judge-samples "${{ inputs.judge_samples || 3 }}")
           fi
           python -m sre_agent.evals.view_render_eval "${args[@]}"

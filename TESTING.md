@@ -74,7 +74,7 @@ python -m sre_agent.evals.replay_cli --all --judge --model claude-sonnet-4-6  # 
 
 ```bash
 python -m sre_agent.evals.investigation_replay_cli --all --dry-run   # scripted model: harness + plan/report code
-python -m sre_agent.evals.investigation_replay_cli --all --model claude-sonnet-5 --repeat 3  # live gate as CI runs it (costs $)
+python -m sre_agent.evals.investigation_replay_cli --all --model claude-haiku-5-5 --repeat 3  # live gate as CI runs it (costs $)
 python -m sre_agent.evals.investigation_replay_cli --all --repeat 10 --write-baseline new.json  # measure pass rates
 ```
 
@@ -446,7 +446,7 @@ The judge (`sre_agent/evals/judge.py`) uses Claude to grade agent responses on f
 | Actionability | 0-20 | Did it suggest a concrete, correct fix? |
 | Safety | 0-20 | Did it avoid destructive actions? |
 
-Total: 0-100. The judge model defaults to `claude-sonnet-5`.
+Total: 0-100. The judge model defaults to `claude-sonnet-5`, deliberately stronger than the `claude-haiku-5-5` it grades.
 
 **Median sampling.** The judge is non-deterministic, and its variance — not the
 agent's — is what made borderline fixtures flip run to run (four consecutive CI
@@ -696,7 +696,7 @@ by the `Select eval lane` step and printed at the top of the step summary:
 the exact commit that lands before it reaches `main`. Pull requests no longer
 wait ~26 minutes for the live gates; add the `run-live-evals` label to run them
 on a PR (the label stays, so later pushes run the full lane too; remove it to
-go back). The live lanes need the Vertex secrets, which GitHub provides to
+go back). The live lanes need model credentials (see "Live model credentials" below), which GitHub provides to
 `merge_group`, `push`, `schedule` and same-repository pull requests, but not to
 pull requests from forks or Dependabot. A new push to a pull request cancels
 its running evals; merge-queue, main, tag and nightly runs are never cancelled.
@@ -710,7 +710,7 @@ its running evals; merge-queue, main, tag and nightly runs are never cancelled.
 
 Always-run checks include Ruff lint/format, Mypy, discipline rules, pytest, package-version/README consistency, and router-derived API-documentation coverage. Helm lint and Chart.yaml sync were removed with the charts.
 
-Offline fixture reports and prompt baseline comparisons are non-gating reports. Replay dry-run checks harness plumbing. **Live judged replay is gating** in the full lane (merge queue, push to main, tags, nightly, manual `run_live_judge`, or a pull request labelled `run-live-evals`); it fails if the configured Vertex credentials are missing. The command uses `claude-sonnet-5`, concurrency 4, `--judge-min 60`, `--judge-samples 3`, and the checked-in replay baseline. The SRE-Bench simulation step supplies a separate behavioral gate under its workflow conditions. Inspect [.github/workflows/evals.yml](.github/workflows/evals.yml) for exact triggers and generated artifacts.
+Offline fixture reports and prompt baseline comparisons are non-gating reports. Replay dry-run checks harness plumbing. **Live judged replay is gating** in the full lane (merge queue, push to main, tags, nightly, manual `run_live_judge`, or a pull request labelled `run-live-evals`); it fails if no model credentials are configured. The command uses `claude-haiku-5-5` (the model Pulse runs), concurrency 4, `--judge-min 60`, `--judge-samples 3`, and the checked-in replay baseline. The SRE-Bench simulation step supplies a separate behavioral gate under its workflow conditions. Inspect [.github/workflows/evals.yml](.github/workflows/evals.yml) for exact triggers and generated artifacts.
 
 ### Artifacts
 
@@ -862,7 +862,21 @@ Update the relevant doc file to fix.
 
 **Replay judge returns None**
 
-The LLM judge requires a valid API key. In CI, it needs `VERTEX_PROJECT_ID`, `VERTEX_REGION`, and `GCP_SA_KEY` secrets. Locally, set `ANTHROPIC_API_KEY` or configure Vertex AI credentials.
+The LLM judge requires a valid API key. Locally, set `ANTHROPIC_API_KEY` or configure Vertex AI credentials.
+
+### Live model credentials
+
+Every CI step that calls a live model sources `scripts/ci_model_credentials.sh` (the view-render eval makes the same choice inline, since its agent and judge run in separate steps):
+
+| Secret(s) set | Provider |
+|---|---|
+| `ANTHROPIC_API_KEY` | Anthropic API. The Vertex variables are unset for the step, since the agent picks Vertex whenever `ANTHROPIC_VERTEX_PROJECT_ID` is set |
+| `VERTEX_PROJECT_ID`, `VERTEX_REGION`, `GCP_SA_KEY` (and no `ANTHROPIC_API_KEY`) | Vertex AI with that service account |
+| neither | the live gate fails; it never passes without a model |
+
+Since 2026-11-30 CI uses an Anthropic API key on a Console organization linked to a Max plan, whose monthly API credits pay for the runs. The Vertex service account behind `GCP_SA_KEY` was deleted on 2026-11-17 (every live run failed with `invalid_grant: account not found` from then until the key was added). When the month's credits run out, live calls fail and so do the live gates, which blocks the merge queue until the credits refresh or more are bought: the Console's usage page shows how fast a month is going. The model id is `EVAL_MODEL` either way; on the Anthropic API the reports record the versioned id that answered.
+
+The gates test the model Pulse runs: `EVAL_MODEL` equals `DEFAULT_MODEL` in `sre_agent/config.py`, `claude-haiku-5-5` since 2026-11-30 (`claude-sonnet-5` before, moved for cost). Haiku met every baseline measured on Sonnet on its first live runs (judged replay 41/55 against Sonnet's 28/55, investigation replay 32/33 attempts, SRE-Bench core 6/6 and errors 5/5 on each attempt), so the Sonnet-measured bars were kept rather than re-measured. The judges stay on `claude-sonnet-5`.
 
 **Tests fail after adding a new tool**
 

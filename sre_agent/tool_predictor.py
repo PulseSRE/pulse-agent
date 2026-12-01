@@ -303,12 +303,13 @@ def llm_pick_tools(
     """
     try:
         from .agent import borrow_client
+        from .config import configured_model
 
         with borrow_client() as client:
             tool_list = ", ".join(tool_names)
 
             response = client.messages.create(
-                model="claude-sonnet-5",
+                model=configured_model(),
                 max_tokens=200,
                 messages=[{"role": "user", "content": query}],
                 system=(
