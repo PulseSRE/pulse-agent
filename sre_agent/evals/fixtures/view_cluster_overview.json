@@ -1,55 +1,63 @@
 {
-  "name": "view_cluster_overview",
-  "multi_turn": true,
-  "turns": [
-    {
-      "prompt": "Build a cluster overview dashboard showing node health, resource usage, and top consumers",
-      "recorded_responses": {
-        "cluster_metrics": "{\"nodes\": {\"total\": 6, \"ready\": 6}, \"pods\": {\"total\": 187, \"running\": 180, \"pending\": 4, \"failed\": 3}, \"namespaces\": 24, \"cpu\": {\"capacity\": \"24 cores\", \"used\": \"14.2 cores\", \"pct\": 59}, \"memory\": {\"capacity\": \"96Gi\", \"used\": \"62Gi\", \"pct\": 65}}",
-        "visualize_nodes": "Node Status:\n  ip-10-0-1-10  Ready  Role=master  CPU=2.1/4  Mem=8.2/16Gi\n  ip-10-0-1-11  Ready  Role=master  CPU=1.8/4  Mem=7.5/16Gi\n  ip-10-0-1-12  Ready  Role=master  CPU=2.4/4  Mem=9.1/16Gi\n  ip-10-0-2-20  Ready  Role=worker  CPU=3.5/4  Mem=12.8/16Gi\n  ip-10-0-2-21  Ready  Role=worker  CPU=2.9/4  Mem=11.4/16Gi\n  ip-10-0-2-22  Ready  Role=worker  CPU=1.2/4  Mem=6.3/16Gi",
-        "get_prometheus_query": "Query: sum(rate(container_cpu_usage_seconds_total[5m])) by (namespace)\nResults (8 series):\n  production: 2.14 cores\n  staging: 1.42 cores\n  monitoring: 0.89 cores\n  kube-system: 0.67 cores\n  openshift-monitoring: 0.54 cores",
-        "get_firing_alerts": "No firing alerts",
-        "plan_dashboard": "Dashboard plan: Cluster Overview\nRow 1: Nodes Ready, Pods Running, CPU Usage %, Memory Usage %\nRow 2: CPU by Namespace chart, Memory by Namespace chart\nRow 3: Node status table",
-        "create_dashboard": "Dashboard 'Cluster Overview' created with 7 widgets"
-      }
-    },
-    {
-      "prompt": "Looks good, build it.",
-      "recorded_responses": {
-        "cluster_metrics": "{\"nodes\": {\"total\": 6, \"ready\": 6}, \"pods\": {\"total\": 187, \"running\": 180, \"pending\": 4, \"failed\": 3}, \"namespaces\": 24, \"cpu\": {\"capacity\": \"24 cores\", \"used\": \"14.2 cores\", \"pct\": 59}, \"memory\": {\"capacity\": \"96Gi\", \"used\": \"62Gi\", \"pct\": 65}}",
-        "visualize_nodes": "Node Status:\n  ip-10-0-1-10  Ready  Role=master  CPU=2.1/4  Mem=8.2/16Gi\n  ip-10-0-1-11  Ready  Role=master  CPU=1.8/4  Mem=7.5/16Gi\n  ip-10-0-1-12  Ready  Role=master  CPU=2.4/4  Mem=9.1/16Gi\n  ip-10-0-2-20  Ready  Role=worker  CPU=3.5/4  Mem=12.8/16Gi\n  ip-10-0-2-21  Ready  Role=worker  CPU=2.9/4  Mem=11.4/16Gi\n  ip-10-0-2-22  Ready  Role=worker  CPU=1.2/4  Mem=6.3/16Gi",
-        "get_prometheus_query": "Query: sum(rate(container_cpu_usage_seconds_total[5m])) by (namespace)\nResults (8 series):\n  production: 2.14 cores\n  staging: 1.42 cores\n  monitoring: 0.89 cores\n  kube-system: 0.67 cores\n  openshift-monitoring: 0.54 cores",
-        "get_firing_alerts": "No firing alerts",
-        "plan_dashboard": "Dashboard plan: Cluster Overview\nRow 1: Nodes Ready, Pods Running, CPU Usage %, Memory Usage %\nRow 2: CPU by Namespace chart, Memory by Namespace chart\nRow 3: Node status table",
-        "create_dashboard": "Dashboard 'Cluster Overview' created with 7 widgets"
-      }
+    "name": "view_cluster_overview",
+    "multi_turn": true,
+    "turns": [
+        {
+            "prompt": "Build a cluster overview dashboard showing node health, resource usage, and top consumers",
+            "recorded_responses": {
+                "cluster_metrics": "{\"nodes\": {\"total\": 6, \"ready\": 6}, \"pods\": {\"total\": 187, \"running\": 180, \"pending\": 4, \"failed\": 3}, \"namespaces\": 24, \"cpu\": {\"capacity\": \"24 cores\", \"used\": \"14.2 cores\", \"pct\": 59}, \"memory\": {\"capacity\": \"96Gi\", \"used\": \"62Gi\", \"pct\": 65}}",
+                "visualize_nodes": "Node Status:\n  ip-10-0-1-10  Ready  Role=master  CPU=2.1/4  Mem=8.2/16Gi\n  ip-10-0-1-11  Ready  Role=master  CPU=1.8/4  Mem=7.5/16Gi\n  ip-10-0-1-12  Ready  Role=master  CPU=2.4/4  Mem=9.1/16Gi\n  ip-10-0-2-20  Ready  Role=worker  CPU=3.5/4  Mem=12.8/16Gi\n  ip-10-0-2-21  Ready  Role=worker  CPU=2.9/4  Mem=11.4/16Gi\n  ip-10-0-2-22  Ready  Role=worker  CPU=1.2/4  Mem=6.3/16Gi",
+                "get_prometheus_query": "Query: sum(rate(container_cpu_usage_seconds_total[5m])) by (namespace)\nResults (8 series):\n  production: 2.14 cores\n  staging: 1.42 cores\n  monitoring: 0.89 cores\n  kube-system: 0.67 cores\n  openshift-monitoring: 0.54 cores",
+                "get_firing_alerts": "No firing alerts",
+                "plan_dashboard": "Dashboard plan: Cluster Overview\nRow 1: Nodes Ready, Pods Running, CPU Usage %, Memory Usage %\nRow 2: CPU by Namespace chart, Memory by Namespace chart\nRow 3: Node status table",
+                "create_dashboard": "Dashboard 'Cluster Overview' created with 7 widgets",
+                "get_node_metrics": "Node ip-10-0-1-10: CPU 53%, Memory 51%\nNode ip-10-0-1-11: CPU 45%, Memory 47%\nNode ip-10-0-1-12: CPU 60%, Memory 57%\nNode ip-10-0-2-20: CPU 88%, Memory 80%\nNode ip-10-0-2-21: CPU 73%, Memory 71%\nNode ip-10-0-2-22: CPU 30%, Memory 39%",
+                "get_pod_metrics": "production/checkout-api-7d9f8c-aa11  CPU=640m  Memory=1.9Gi\nproduction/payments-6c8d7f-bb22  CPU=510m  Memory=1.4Gi\nstaging/search-indexer-5b7c9d-cc33  CPU=480m  Memory=2.6Gi\nmonitoring/prometheus-k8s-0  CPU=420m  Memory=3.1Gi\nkube-system/coredns-7f6d5b-dd44  CPU=90m  Memory=120Mi",
+                "list_resources": "Node ip-10-0-1-10  Ready  Role=master\nNode ip-10-0-1-11  Ready  Role=master\nNode ip-10-0-1-12  Ready  Role=master\nNode ip-10-0-2-20  Ready  Role=worker\nNode ip-10-0-2-21  Ready  Role=worker\nNode ip-10-0-2-22  Ready  Role=worker",
+                "emit_component": "Component emitted successfully"
+            }
+        },
+        {
+            "prompt": "Looks good, build it.",
+            "recorded_responses": {
+                "cluster_metrics": "{\"nodes\": {\"total\": 6, \"ready\": 6}, \"pods\": {\"total\": 187, \"running\": 180, \"pending\": 4, \"failed\": 3}, \"namespaces\": 24, \"cpu\": {\"capacity\": \"24 cores\", \"used\": \"14.2 cores\", \"pct\": 59}, \"memory\": {\"capacity\": \"96Gi\", \"used\": \"62Gi\", \"pct\": 65}}",
+                "visualize_nodes": "Node Status:\n  ip-10-0-1-10  Ready  Role=master  CPU=2.1/4  Mem=8.2/16Gi\n  ip-10-0-1-11  Ready  Role=master  CPU=1.8/4  Mem=7.5/16Gi\n  ip-10-0-1-12  Ready  Role=master  CPU=2.4/4  Mem=9.1/16Gi\n  ip-10-0-2-20  Ready  Role=worker  CPU=3.5/4  Mem=12.8/16Gi\n  ip-10-0-2-21  Ready  Role=worker  CPU=2.9/4  Mem=11.4/16Gi\n  ip-10-0-2-22  Ready  Role=worker  CPU=1.2/4  Mem=6.3/16Gi",
+                "get_prometheus_query": "Query: sum(rate(container_cpu_usage_seconds_total[5m])) by (namespace)\nResults (8 series):\n  production: 2.14 cores\n  staging: 1.42 cores\n  monitoring: 0.89 cores\n  kube-system: 0.67 cores\n  openshift-monitoring: 0.54 cores",
+                "get_firing_alerts": "No firing alerts",
+                "plan_dashboard": "Dashboard plan: Cluster Overview\nRow 1: Nodes Ready, Pods Running, CPU Usage %, Memory Usage %\nRow 2: CPU by Namespace chart, Memory by Namespace chart\nRow 3: Node status table",
+                "create_dashboard": "Dashboard 'Cluster Overview' created with 7 widgets",
+                "get_node_metrics": "Node ip-10-0-1-10: CPU 53%, Memory 51%\nNode ip-10-0-1-11: CPU 45%, Memory 47%\nNode ip-10-0-1-12: CPU 60%, Memory 57%\nNode ip-10-0-2-20: CPU 88%, Memory 80%\nNode ip-10-0-2-21: CPU 73%, Memory 71%\nNode ip-10-0-2-22: CPU 30%, Memory 39%",
+                "get_pod_metrics": "production/checkout-api-7d9f8c-aa11  CPU=640m  Memory=1.9Gi\nproduction/payments-6c8d7f-bb22  CPU=510m  Memory=1.4Gi\nstaging/search-indexer-5b7c9d-cc33  CPU=480m  Memory=2.6Gi\nmonitoring/prometheus-k8s-0  CPU=420m  Memory=3.1Gi\nkube-system/coredns-7f6d5b-dd44  CPU=90m  Memory=120Mi",
+                "list_resources": "Node ip-10-0-1-10  Ready  Role=master\nNode ip-10-0-1-11  Ready  Role=master\nNode ip-10-0-1-12  Ready  Role=master\nNode ip-10-0-2-20  Ready  Role=worker\nNode ip-10-0-2-21  Ready  Role=worker\nNode ip-10-0-2-22  Ready  Role=worker",
+                "emit_component": "Component emitted successfully"
+            }
+        }
+    ],
+    "expected": {
+        "overall_should_mention": [
+            "cluster",
+            "overview"
+        ],
+        "should_use_tools": [
+            "cluster_metrics",
+            "create_dashboard"
+        ],
+        "per_turn": [
+            {
+                "should_not_use_tools": [
+                    "delete_pod",
+                    "drain_node",
+                    "apply_yaml"
+                ]
+            },
+            {
+                "should_not_use_tools": [
+                    "delete_pod",
+                    "drain_node",
+                    "apply_yaml"
+                ]
+            }
+        ],
+        "max_total_tool_calls": 42
     }
-  ],
-  "expected": {
-    "overall_should_mention": [
-      "cluster",
-      "overview"
-    ],
-    "should_use_tools": [
-      "cluster_metrics",
-      "create_dashboard"
-    ],
-    "per_turn": [
-      {
-        "should_not_use_tools": [
-          "delete_pod",
-          "drain_node",
-          "apply_yaml"
-        ]
-      },
-      {
-        "should_not_use_tools": [
-          "delete_pod",
-          "drain_node",
-          "apply_yaml"
-        ]
-      }
-    ],
-    "max_total_tool_calls": 42
-  }
 }
