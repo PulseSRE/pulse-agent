@@ -876,7 +876,7 @@ Every CI step that calls a live model sources `scripts/ci_model_credentials.sh` 
 
 Since 2026-11-30 CI uses an Anthropic API key on a Console organization linked to a Max plan, whose monthly API credits pay for the runs. The Vertex service account behind `GCP_SA_KEY` was deleted on 2026-11-17 (every live run failed with `invalid_grant: account not found` from then until the key was added). When the month's credits run out, live calls fail and so do the live gates, which blocks the merge queue until the credits refresh or more are bought: the Console's usage page shows how fast a month is going. The model id is `EVAL_MODEL` either way; on the Anthropic API the reports record the versioned id that answered.
 
-The gates test the model Pulse runs: `EVAL_MODEL` equals `DEFAULT_MODEL` in `sre_agent/config.py`, `claude-haiku-5-5` since 2026-11-30 (`claude-sonnet-5` before, moved for cost). The investigation, SRE-Bench sim and replay baselines were re-measured on Haiku then, so they record Haiku's pass rates, not Sonnet's. The judges stay on `claude-sonnet-5`.
+The gates test the model Pulse runs: `EVAL_MODEL` equals `DEFAULT_MODEL` in `sre_agent/config.py`, `claude-haiku-5-5` since 2026-11-30 (`claude-sonnet-5` before, moved for cost). Haiku met every baseline measured on Sonnet on its first live runs (judged replay 41/55 against Sonnet's 28/55, investigation replay 32/33 attempts, SRE-Bench core 6/6 and errors 5/5 on each attempt), so the Sonnet-measured bars were kept rather than re-measured. The judges stay on `claude-sonnet-5`.
 
 **Tests fail after adding a new tool**
 

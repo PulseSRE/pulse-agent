@@ -16,8 +16,8 @@ logger = logging.getLogger("pulse_agent")
 
 # The model Pulse runs, and the one its live eval gates test: they must stay
 # the same, or the gates check a model users never get. Moved from
-# claude-sonnet-5 on 2026-11-30 for cost; the gates' baselines were
-# re-measured on it (TESTING.md "Live model credentials").
+# claude-sonnet-5 on 2026-11-30 for cost. Haiku met the baselines measured
+# on Sonnet, so they were kept (TESTING.md "Live model credentials").
 DEFAULT_MODEL = "claude-haiku-5-5"
 
 
