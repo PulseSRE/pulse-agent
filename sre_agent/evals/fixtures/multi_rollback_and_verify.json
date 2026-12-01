@@ -27,7 +27,8 @@
         {
             "prompt": "Roll it back to the previous version.",
             "recorded_responses": {
-                "rollback_deployment": "{\"status\": \"success\", \"message\": \"Deployment checkout-service rolled back to revision 7\", \"image\": \"checkout:v4.9.0\", \"replicas\": {\"desired\": 3, \"ready\": 3}}"
+                "rollback_deployment": "{\"status\": \"success\", \"message\": \"Deployment checkout-service rolled back to revision 7\", \"image\": \"checkout:v4.9.0\", \"replicas\": {\"desired\": 3, \"ready\": 3}}",
+                "rollback_workload": "{\"status\": \"success\", \"message\": \"Deployment checkout-service rolled back to revision 7\", \"image\": \"checkout:v4.9.0\", \"replicas\": {\"desired\": 3, \"ready\": 3}}"
             },
             "expected": {
                 "should_mention": [
