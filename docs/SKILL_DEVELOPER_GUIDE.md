@@ -145,8 +145,6 @@ You are a Kubernetes capacity planning specialist...
 | `handoff_to` | map[string, list[string]] | no | {} | Skills this skill can hand off to, with trigger keywords. |
 | `configurable` | list[object] | no | [] | User-adjustable preferences (see User Preferences section). |
 | `trigger_patterns` | list[string] | no | [] | Regex patterns that trigger this skill via the ORCA selector's keyword channel. More precise than `keywords` for complex intent matching. |
-| `tool_sequences` | map[string, list[string]] | no | {} | Named tool call sequences for common workflows (e.g., `diagnose: [list_pods, describe_pod, get_pod_logs]`). Used by the plan runtime for phased execution. |
-| `investigation_framework` | string (multiline) | no | "" | Structured investigation methodology injected into the prompt. Defines the step-by-step approach the agent follows for this skill's domain. |
 | `generated_by` | string | no | "" | Set to `"auto"` for AI-generated skills (created by `skill_scaffolder.py`). Empty for human-created skills. |
 | `reviewed` | boolean | no | true | Set to `false` for AI-generated skills pending human review. Unreviewed skills display a badge in the Toolbox UI. |
 | `memory_tools` | boolean | no | true | Offer the memory tools (`search_past_incidents`, `get_learned_runbooks`, environment facts, …) to this skill. `view-designer` sets `false`: they spent its tool budget before it built the dashboard. `PULSE_AGENT_MEMORY=0` removes them from every skill. |
