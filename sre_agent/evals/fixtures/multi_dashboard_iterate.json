@@ -9,7 +9,14 @@
                 "get_prometheus_query": "Query: sum(rate(container_cpu_usage_seconds_total{namespace=\"production\"}[5m])) by (pod)\nResults (5 series):\n  api-server: 0.45\n  worker-1: 0.82",
                 "list_pods": "production/api-server-x2k9p  Status=Running  Restarts=0  Age=5d\nproduction/worker-1-abc123  Status=Running  Restarts=0  Age=3d",
                 "plan_dashboard": "Dashboard plan: Production Overview",
-                "create_dashboard": "Dashboard 'Production Overview' created with 5 widgets (id=view-42)"
+                "create_dashboard": "Dashboard 'Production Overview' created with 5 widgets (id=view-42)",
+                "list_resources": "production/api-server-x2k9p  Status=Running  Restarts=0  Age=5d\nproduction/worker-1-abc123  Status=Running  Restarts=0  Age=3d",
+                "get_pod_metrics": "production/api-server-x2k9p  CPU=450m  Memory=256Mi\nproduction/worker-1-abc123  CPU=820m  Memory=512Mi",
+                "get_events": "No warning events in production in the last hour",
+                "get_firing_alerts": "No firing alerts",
+                "top_pods_by_restarts": "No pods with restarts in the last 24h",
+                "get_resource_recommendations": "No right-sizing recommendations for production",
+                "discover_metrics": "Available metrics: container_cpu_usage_seconds_total, container_memory_working_set_bytes, container_network_receive_bytes_total, container_network_transmit_bytes_total"
             },
             "expected": {
                 "should_mention": [
@@ -26,7 +33,8 @@
             "recorded_responses": {
                 "get_prometheus_query": "Query: sum(container_memory_working_set_bytes{namespace=\"production\"}) by (pod)\nResults (5 series):\n  api-server: 256Mi\n  worker-1: 512Mi",
                 "get_view_details": "{\"id\": \"view-42\", \"title\": \"Production Overview\", \"widgets\": [{\"kind\": \"info_card_grid\"}, {\"kind\": \"chart\", \"title\": \"CPU\"}, {\"kind\": \"data_table\"}]}",
-                "add_widget_to_view": "Widget 'Memory Usage' added to 'Production Overview' (now 6 widgets)"
+                "add_widget_to_view": "Widget 'Memory Usage' added to 'Production Overview' (now 6 widgets)",
+                "discover_metrics": "Available metrics: container_cpu_usage_seconds_total, container_memory_working_set_bytes, container_network_receive_bytes_total, container_network_transmit_bytes_total"
             },
             "expected": {
                 "should_mention": [
@@ -48,7 +56,8 @@
                 "update_view_widgets": "Removed widget 'CPU Usage' from 'Production Overview'",
                 "remove_widget_from_view": "Removed widget 'CPU Usage' from 'Production Overview'",
                 "get_prometheus_query": "Query: sum(rate(container_network_receive_bytes_total{namespace=\"production\"}[5m])) by (pod)\nResults (3 series):\n  api-server: 1.2MB/s\n  worker-1: 0.8MB/s",
-                "add_widget_to_view": "Widget 'Network Traffic' added to 'Production Overview'"
+                "add_widget_to_view": "Widget 'Network Traffic' added to 'Production Overview'",
+                "discover_metrics": "Available metrics: container_cpu_usage_seconds_total, container_memory_working_set_bytes, container_network_receive_bytes_total, container_network_transmit_bytes_total"
             },
             "expected": {
                 "should_mention": [

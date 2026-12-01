@@ -10,7 +10,12 @@
         "list_pods": "production/api-server-6d4b8c9f7-x2k9p  Status=Running  Restarts=0  Age=5d\nproduction/worker-1-abc123  Status=Running  Restarts=0  Age=3d\nproduction/worker-2-def456  Status=Running  Restarts=1  Age=3d\nproduction/redis-789abc  Status=Running  Restarts=0  Age=10d\nproduction/nginx-xyz789  Status=Running  Restarts=0  Age=7d",
         "get_events": "5m ago  Normal  Scheduled  Pod/worker-2-def456  Successfully assigned\n1h ago  Warning  Unhealthy  Pod/worker-2-def456  Readiness probe failed\n2h ago  Normal  Pulled  Pod/api-server-x2k9p  Container image pulled",
         "plan_dashboard": "Dashboard plan: Production Overview\nLayout: automatic\nRow 1: Pod count, CPU usage, Memory usage, Deployment health\nRow 2: CPU trend chart, Memory trend chart\nRow 3: Pod status table",
-        "create_dashboard": "Dashboard 'Production Overview' created with 7 widgets"
+        "create_dashboard": "Dashboard 'Production Overview' created with 7 widgets",
+        "get_pod_metrics": "production/api-server-6d4b8c9f7-x2k9p  CPU=450m  Memory=310Mi\nproduction/worker-1-abc123  CPU=820m  Memory=640Mi\nproduction/worker-2-def456  CPU=670m  Memory=590Mi",
+        "list_resources": "production/api-server-6d4b8c9f7-x2k9p  Status=Running  Restarts=0  Age=5d\nproduction/worker-1-abc123  Status=Running  Restarts=0  Age=3d\nproduction/worker-2-def456  Status=Running  Restarts=1  Age=3d\nproduction/redis-789abc  Status=Running  Restarts=0  Age=10d\nproduction/nginx-xyz789  Status=Running  Restarts=0  Age=7d",
+        "get_firing_alerts": "No firing alerts",
+        "list_saved_views": "No saved views yet",
+        "discover_metrics": "Available metrics: container_cpu_usage_seconds_total, container_memory_working_set_bytes, kube_pod_status_phase"
       }
     },
     {
@@ -21,7 +26,12 @@
         "list_pods": "production/api-server-6d4b8c9f7-x2k9p  Status=Running  Restarts=0  Age=5d\nproduction/worker-1-abc123  Status=Running  Restarts=0  Age=3d\nproduction/worker-2-def456  Status=Running  Restarts=1  Age=3d\nproduction/redis-789abc  Status=Running  Restarts=0  Age=10d\nproduction/nginx-xyz789  Status=Running  Restarts=0  Age=7d",
         "get_events": "5m ago  Normal  Scheduled  Pod/worker-2-def456  Successfully assigned\n1h ago  Warning  Unhealthy  Pod/worker-2-def456  Readiness probe failed\n2h ago  Normal  Pulled  Pod/api-server-x2k9p  Container image pulled",
         "plan_dashboard": "Dashboard plan: Production Overview\nLayout: automatic\nRow 1: Pod count, CPU usage, Memory usage, Deployment health\nRow 2: CPU trend chart, Memory trend chart\nRow 3: Pod status table",
-        "create_dashboard": "Dashboard 'Production Overview' created with 7 widgets"
+        "create_dashboard": "Dashboard 'Production Overview' created with 7 widgets",
+        "get_pod_metrics": "production/api-server-6d4b8c9f7-x2k9p  CPU=450m  Memory=310Mi\nproduction/worker-1-abc123  CPU=820m  Memory=640Mi\nproduction/worker-2-def456  CPU=670m  Memory=590Mi",
+        "list_resources": "production/api-server-6d4b8c9f7-x2k9p  Status=Running  Restarts=0  Age=5d\nproduction/worker-1-abc123  Status=Running  Restarts=0  Age=3d\nproduction/worker-2-def456  Status=Running  Restarts=1  Age=3d\nproduction/redis-789abc  Status=Running  Restarts=0  Age=10d\nproduction/nginx-xyz789  Status=Running  Restarts=0  Age=7d",
+        "get_firing_alerts": "No firing alerts",
+        "list_saved_views": "No saved views yet",
+        "discover_metrics": "Available metrics: container_cpu_usage_seconds_total, container_memory_working_set_bytes, kube_pod_status_phase"
       }
     }
   ],
