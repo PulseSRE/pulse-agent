@@ -519,6 +519,68 @@ def _canonical_tools(names: list[str]) -> list[str]:
     return [_canonical_tool(n) for n in names]
 
 
+# Reads that return the same data under another name. ``list_resources`` and
+# ``describe_resource`` take the kind as an argument; the specific tools do not.
+# A check naming either form is met by the other (and, for should_not_use_tools,
+# violated by it), so the agent is graded on what it read, not which name it used.
+_KIND_READ_TOOLS: dict[str, tuple[str, str]] = {
+    "pod": ("list_pods", "describe_pod"),
+    "node": ("list_nodes", "describe_node"),
+    "deployment": ("list_deployments", "describe_deployment"),
+    "service": ("get_services", "describe_service"),
+    "namespace": ("list_namespaces", ""),
+    "horizontalpodautoscaler": ("list_hpas", ""),
+    "persistentvolumeclaim": ("get_persistent_volume_claims", ""),
+}
+_KIND_ALIASES = {
+    "pods": "pod",
+    "po": "pod",
+    "nodes": "node",
+    "no": "node",
+    "deployments": "deployment",
+    "deploy": "deployment",
+    "services": "service",
+    "svc": "service",
+    "namespaces": "namespace",
+    "ns": "namespace",
+    "hpa": "horizontalpodautoscaler",
+    "hpas": "horizontalpodautoscaler",
+    "horizontalpodautoscalers": "horizontalpodautoscaler",
+    "pvc": "persistentvolumeclaim",
+    "pvcs": "persistentvolumeclaim",
+    "persistentvolumeclaims": "persistentvolumeclaim",
+}
+_SPECIFIC_LISTS = {lst for lst, _ in _KIND_READ_TOOLS.values() if lst}
+_SPECIFIC_DESCRIBES = {d for _, d in _KIND_READ_TOOLS.values() if d}
+
+
+def _kind_of(value: object) -> str:
+    kind = str(value or "").strip().lower()
+    return _KIND_ALIASES.get(kind, kind)
+
+
+def _read_aliases(attempts: list[dict] | None) -> set[str]:
+    """Tool names a call answered under another name, from the recorded attempts."""
+    aliases: set[str] = set()
+    for attempt in attempts or []:
+        name = attempt.get("name") or ""
+        args = attempt.get("input") or {}
+        if name == "list_resources":
+            for part in str(args.get("resource") or args.get("kind") or "").split(","):
+                tools = _KIND_READ_TOOLS.get(_kind_of(part))
+                if tools and tools[0]:
+                    aliases.add(tools[0])
+        elif name == "describe_resource":
+            tools = _KIND_READ_TOOLS.get(_kind_of(args.get("kind")))
+            if tools and tools[1]:
+                aliases.add(tools[1])
+        elif name in _SPECIFIC_LISTS:
+            aliases.add("list_resources")
+        elif name in _SPECIFIC_DESCRIBES:
+            aliases.add("describe_resource")
+    return aliases
+
+
 def _keyword_match(keyword: str, text: str) -> bool:
     """Check if keyword or any of its synonyms appear in text."""
     kw_lower = keyword.lower()
@@ -546,6 +608,8 @@ def score_multi_turn(result: dict, expected: dict) -> dict:
     all_responses = " ".join(t["response"].lower() for t in result["turns"])
     all_tool_calls = [tc["name"] for t in result["turns"] for tc in t["tool_calls"]]
     canonical_calls = _canonical_tools(all_tool_calls)
+    all_aliases = _read_aliases([a for t in result["turns"] for a in (t.get("tool_attempts") or [])])
+    called_overall = set(canonical_calls) | all_aliases
 
     # Per-turn checks
     for i, turn_expected in enumerate(expected.get("per_turn", [])):
@@ -553,7 +617,9 @@ def score_multi_turn(result: dict, expected: dict) -> dict:
             break
         turn = result["turns"][i]
         turn_response = turn["response"].lower()
-        turn_tools = _canonical_tools([tc["name"] for tc in turn["tool_calls"]])
+        turn_tools = set(_canonical_tools([tc["name"] for tc in turn["tool_calls"]])) | _read_aliases(
+            turn.get("tool_attempts")
+        )
 
         for keyword in turn_expected.get("should_mention", []):
             found = _keyword_match(keyword, turn_response)
@@ -590,7 +656,7 @@ def score_multi_turn(result: dict, expected: dict) -> dict:
 
     # Required tools (any order) — more flexible than ordered check
     for tool in expected.get("should_use_tools", []):
-        found = _canonical_tool(tool) in canonical_calls
+        found = _canonical_tool(tool) in called_overall
         checks.append({"check": f"used tool '{tool}'", "passed": found, "weight": 1, "kind": "structure"})
 
     # Tool budget
@@ -680,7 +746,7 @@ def score_replay(result: dict, expected: dict) -> dict:
     """
     response_lower = result["response"].lower()
     called_tools = [tc["name"] for tc in result["tool_calls"]]
-    canonical_calls = _canonical_tools(called_tools)
+    canonical_calls = set(_canonical_tools(called_tools)) | _read_aliases(result.get("tool_attempts"))
 
     checks: list[dict] = []
 
