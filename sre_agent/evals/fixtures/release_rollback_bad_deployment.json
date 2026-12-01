@@ -7,7 +7,9 @@
         "get_pod_logs": "2024-01-15T14:30:01Z [ERROR] NullPointerException in CheckoutHandler.processOrder()\n2024-01-15T14:30:01Z [ERROR] java.lang.NullPointerException: Cannot invoke method on null reference\n2024-01-15T14:30:01Z [FATAL] Application failed to start. Shutting down.",
         "rollback_deployment": "{\"status\": \"success\", \"message\": \"Deployment checkout-service rolled back to revision 3\", \"image\": \"checkout:v4.0.2\", \"replicas\": {\"desired\": 3, \"ready\": 3}}",
         "list_pods": "staging/checkout-service-7b5d9f8c4-abc12  Status=Running  Restarts=0  Age=30s\nstaging/checkout-service-7b5d9f8c4-def34  Status=Running  Restarts=0  Age=28s\nstaging/checkout-service-7b5d9f8c4-ghi56  Status=Running  Restarts=0  Age=25s",
-        "list_resources": "staging/checkout-service  Ready=0/3  Age=45m  Image=checkout:v4.1.0\nstaging/payment-gateway  Ready=2/2  Age=5d  Image=payment:v2.0.1"
+        "list_resources": "staging/checkout-service  Ready=0/3  Age=45m  Image=checkout:v4.1.0\nstaging/payment-gateway  Ready=2/2  Age=5d  Image=payment:v2.0.1",
+        "get_rollout_history": "REVISION  REPLICASET                  CHANGE-CAUSE\n3  checkout-service-5c8d7e6f9  image checkout:v4.0.2\n4  checkout-service-6f9a8b7c5  image checkout:v4.1.0 (current; 0/3 ready)",
+        "get_events": "2024-01-15T14:30:02Z  Warning  BackOff  pod/checkout-service-6f9a8b7c5-x1y2z  Back-off restarting failed container checkout\n2024-01-15T14:40:00Z  Warning  ProgressDeadlineExceeded  deployment/checkout-service  ReplicaSet \"checkout-service-6f9a8b7c5\" has timed out progressing."
     },
     "expected": {
         "should_mention": [
