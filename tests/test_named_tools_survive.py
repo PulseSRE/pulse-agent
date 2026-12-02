@@ -62,4 +62,3 @@ def test_model_pick_without_rbac_tools_still_offers_them():
         )
     assert {"scan_rbac_risks", "get_rbac_changes"} <= set(picked)
     assert "record_audit_entry" not in picked
-

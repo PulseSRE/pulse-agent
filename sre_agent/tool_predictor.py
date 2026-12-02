@@ -349,9 +349,27 @@ _MIN_TOOL_SET_SIZE = 8
 # Words too common in tool names to say what a request is about.
 _GENERIC_NAME_STEMS = frozenset(
     {
-        "get", "list", "describe", "create", "delete", "update", "check", "find", "show",
-        "run", "set", "scan", "search", "cluster", "resource", "all", "summary", "status",
-        "audit", "record", "report",
+        "get",
+        "list",
+        "describe",
+        "create",
+        "delete",
+        "update",
+        "check",
+        "find",
+        "show",
+        "run",
+        "set",
+        "scan",
+        "search",
+        "cluster",
+        "resource",
+        "all",
+        "summary",
+        "status",
+        "audit",
+        "record",
+        "report",
     }
 )
 _MAX_NAMED_TOOLS = 6
