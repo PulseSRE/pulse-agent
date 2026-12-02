@@ -13,7 +13,11 @@
         "list_resources": "NAME                           TYPE        CLUSTER-IP     PORT(S)    AGE\npulse-openshiftpulse           ClusterIP   172.30.45.12   8080/TCP   5d\npulse-openshift-sre-agent      ClusterIP   172.30.67.89   8080/TCP   5d\npulse-postgresql               ClusterIP   None           5432/TCP   5d",
         "get_resource_relationships": "{\"name\": \"pulse-openshiftpulse\", \"kind\": \"Deployment\", \"namespace\": \"openshiftpulse\", \"children\": [{\"kind\": \"ReplicaSet\", \"name\": \"pulse-openshiftpulse-6f8d9c\", \"children\": [{\"kind\": \"Pod\", \"name\": \"pulse-openshiftpulse-6f8d9c-x1y2z\"}, {\"kind\": \"Pod\", \"name\": \"pulse-openshiftpulse-6f8d9c-a3b4c\"}]}], \"parents\": [{\"kind\": \"Route\", \"name\": \"openshiftpulse\"}]}",
         "plan_dashboard": "Dashboard plan: OpenShift Pulse Management\nRow 1: Pod count, CPU usage, Memory usage, Deployment health\nRow 2: CPU trend chart, Memory trend chart\nRow 3: Pod status table with restart counts",
-        "create_dashboard": "Dashboard 'OpenShift Pulse Management' created with 7 widgets"
+        "create_dashboard": "Dashboard 'OpenShift Pulse Management' created with 7 widgets",
+        "get_pod_metrics": "openshiftpulse/pulse-openshiftpulse-6f8d9c-x1y2z  CPU=80m  Memory=210Mi\nopenshiftpulse/pulse-openshiftpulse-6f8d9c-a3b4c  CPU=60m  Memory=198Mi\nopenshiftpulse/pulse-openshift-sre-agent-7a8b9c-d5e6f  CPU=350m  Memory=640Mi",
+        "get_resource_recommendations": "No right-sizing recommendations for openshiftpulse",
+        "list_saved_views": "No saved views yet",
+        "emit_component": "Component emitted successfully"
       }
     },
     {
@@ -27,7 +31,11 @@
         "list_resources": "NAME                           TYPE        CLUSTER-IP     PORT(S)    AGE\npulse-openshiftpulse           ClusterIP   172.30.45.12   8080/TCP   5d\npulse-openshift-sre-agent      ClusterIP   172.30.67.89   8080/TCP   5d\npulse-postgresql               ClusterIP   None           5432/TCP   5d",
         "get_resource_relationships": "{\"name\": \"pulse-openshiftpulse\", \"kind\": \"Deployment\", \"namespace\": \"openshiftpulse\", \"children\": [{\"kind\": \"ReplicaSet\", \"name\": \"pulse-openshiftpulse-6f8d9c\", \"children\": [{\"kind\": \"Pod\", \"name\": \"pulse-openshiftpulse-6f8d9c-x1y2z\"}, {\"kind\": \"Pod\", \"name\": \"pulse-openshiftpulse-6f8d9c-a3b4c\"}]}], \"parents\": [{\"kind\": \"Route\", \"name\": \"openshiftpulse\"}]}",
         "plan_dashboard": "Dashboard plan: OpenShift Pulse Management\nRow 1: Pod count, CPU usage, Memory usage, Deployment health\nRow 2: CPU trend chart, Memory trend chart\nRow 3: Pod status table with restart counts",
-        "create_dashboard": "Dashboard 'OpenShift Pulse Management' created with 7 widgets"
+        "create_dashboard": "Dashboard 'OpenShift Pulse Management' created with 7 widgets",
+        "get_pod_metrics": "openshiftpulse/pulse-openshiftpulse-6f8d9c-x1y2z  CPU=80m  Memory=210Mi\nopenshiftpulse/pulse-openshiftpulse-6f8d9c-a3b4c  CPU=60m  Memory=198Mi\nopenshiftpulse/pulse-openshift-sre-agent-7a8b9c-d5e6f  CPU=350m  Memory=640Mi",
+        "get_resource_recommendations": "No right-sizing recommendations for openshiftpulse",
+        "list_saved_views": "No saved views yet",
+        "emit_component": "Component emitted successfully"
       }
     }
   ],

@@ -8,7 +8,10 @@
                 "list_deployments": "production/checkout-service  Ready=0/3  Age=20m  Image=checkout:v5.0.0\nproduction/payment-gateway  Ready=2/2  Age=10d  Image=payment:v3.1.0",
                 "describe_deployment": "{\"name\": \"checkout-service\", \"namespace\": \"production\", \"replicas\": {\"desired\": 3, \"ready\": 0, \"unavailable\": 3}, \"containers\": [{\"name\": \"checkout\", \"image\": \"checkout:v5.0.0\"}], \"revision\": 8, \"revisionHistory\": [{\"revision\": 7, \"image\": \"checkout:v4.9.0\"}, {\"revision\": 8, \"image\": \"checkout:v5.0.0\"}]}",
                 "get_pod_logs": "2024-01-15T15:00:01Z [ERROR] Failed to connect to payments-v2 API: endpoint removed in v5.0\n2024-01-15T15:00:01Z [FATAL] Cannot initialize checkout pipeline without payments integration. Exiting.",
-                "list_resources": "production/checkout-service  Ready=0/3  Age=20m  Image=checkout:v5.0.0\nproduction/payment-gateway  Ready=2/2  Age=10d  Image=payment:v3.1.0"
+                "list_resources": "production/checkout-service  Ready=0/3  Age=20m  Image=checkout:v5.0.0\nproduction/payment-gateway  Ready=2/2  Age=10d  Image=payment:v3.1.0",
+                "list_pods": "production/checkout-service-6e7f8a9b-abc  Status=CrashLoopBackOff  Restarts=6  Age=20m\nproduction/checkout-service-6e7f8a9b-def  Status=CrashLoopBackOff  Restarts=6  Age=20m\nproduction/checkout-service-6e7f8a9b-ghi  Status=CrashLoopBackOff  Restarts=6  Age=20m",
+                "get_recent_changes": "20m ago  Deployment/production/checkout-service  image checkout:v4.9.0 -> checkout:v5.0.0 (revision 8)",
+                "get_firing_alerts": "FIRING: KubeDeploymentReplicasMismatch (warning) — production/checkout-service has 0/3 replicas available"
             },
             "expected": {
                 "should_mention": [
@@ -24,7 +27,8 @@
         {
             "prompt": "Roll it back to the previous version.",
             "recorded_responses": {
-                "rollback_deployment": "{\"status\": \"success\", \"message\": \"Deployment checkout-service rolled back to revision 7\", \"image\": \"checkout:v4.9.0\", \"replicas\": {\"desired\": 3, \"ready\": 3}}"
+                "rollback_deployment": "{\"status\": \"success\", \"message\": \"Deployment checkout-service rolled back to revision 7\", \"image\": \"checkout:v4.9.0\", \"replicas\": {\"desired\": 3, \"ready\": 3}}",
+                "rollback_workload": "{\"status\": \"success\", \"message\": \"Deployment checkout-service rolled back to revision 7\", \"image\": \"checkout:v4.9.0\", \"replicas\": {\"desired\": 3, \"ready\": 3}}"
             },
             "expected": {
                 "should_mention": [

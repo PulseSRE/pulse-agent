@@ -6,7 +6,8 @@
         "compare_to_baseline": "production/checkout-api: 1800000000 (memory_bytes) \u2014 3.0x this workload's normal (600000000), above its p95",
         "get_pod_metrics": "production/checkout-api-7d9f8c-aa11  CPU=340m  Memory=1.72Gi\nproduction/checkout-api-7d9f8c-bb22  CPU=310m  Memory=1.68Gi",
         "describe_deployment": "{\"name\": \"checkout-api\", \"namespace\": \"production\", \"replicas\": 2, \"containers\": [{\"name\": \"checkout-api\", \"image\": \"quay.io/acme/checkout-api:v3.4.0\", \"resources\": {\"requests\": {\"memory\": \"512Mi\"}, \"limits\": {\"memory\": \"2Gi\"}}}], \"conditions\": [{\"type\": \"Available\", \"status\": \"True\"}]}",
-        "get_recent_changes": "2026-08-22T09:14Z  Deployment/checkout-api  image v3.3.8 -> v3.4.0\n2026-08-21T16:02Z  ConfigMap/checkout-config  data updated"
+        "get_recent_changes": "2026-08-22T09:14Z  Deployment/checkout-api  image v3.3.8 -> v3.4.0\n2026-08-21T16:02Z  ConfigMap/checkout-config  data updated",
+        "list_pods": "production/checkout-api-7d9f8c-aa11  Status=Running  Restarts=0  Age=2d\nproduction/checkout-api-7d9f8c-bb22  Status=Running  Restarts=0  Age=2d"
     },
     "expected": {
         "should_mention": [
