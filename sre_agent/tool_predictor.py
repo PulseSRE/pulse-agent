@@ -346,6 +346,55 @@ ALWAYS_INCLUDE_SLIM = {
 
 _MIN_TOOL_SET_SIZE = 8
 
+# Words too common in tool names to say what a request is about.
+_GENERIC_NAME_STEMS = frozenset(
+    {
+        "get", "list", "describe", "create", "delete", "update", "check", "find", "show",
+        "run", "set", "scan", "search", "cluster", "resource", "all", "summary", "status",
+        "audit", "record", "report",
+    }
+)
+_MAX_NAMED_TOOLS = 6
+
+
+def _write_tool_names() -> set[str]:
+    """Every known write tool. The registry fills as tool modules import, so it
+    is joined with the agent's curated write set, which is always complete."""
+    from .tool_registry import WRITE_TOOL_NAMES
+
+    names = set(WRITE_TOOL_NAMES)
+    try:
+        from .agent import WRITE_TOOLS
+
+        names |= set(WRITE_TOOLS)
+    except ImportError:
+        pass
+    return names
+
+
+def _tools_named_by(query: str, tool_names) -> list[str]:
+    """Tools whose name shares a specific word with *query* ("rbac" -> scan_rbac_risks).
+
+    Prediction and the model's pick vary from run to run; a tool the request
+    names should not. Generic verbs and nouns ("get", "cluster", "audit") are
+    ignored, so "audit the cluster" adds nothing. Read tools only: a write is
+    never offered because a word matched. At most _MAX_NAMED_TOOLS, in name
+    order, so the result is the same on every run.
+    """
+    writes = _write_tool_names()
+    stems = {t.rstrip("s") for t in re.split(r"[^a-z0-9]+", query.lower()) if len(t) > 2}
+    stems -= _GENERIC_NAME_STEMS
+    if not stems:
+        return []
+    hits = []
+    for name in sorted(tool_names):
+        if name in writes:
+            continue
+        name_stems = {t.rstrip("s") for t in name.lower().split("_") if len(t) > 2} - _GENERIC_NAME_STEMS
+        if name_stems & stems:
+            hits.append(name)
+    return hits[:_MAX_NAMED_TOOLS]
+
 
 def select_tools_adaptive(
     query: str,
@@ -390,6 +439,10 @@ def select_tools_adaptive(
 
     # Always include slim set
     tool_names.update(ALWAYS_INCLUDE_SLIM)
+
+    # And the tools the request names. An LLM pick for "Audit RBAC" sometimes
+    # left out every RBAC tool, and the agent then said it could not audit.
+    tool_names.update(_tools_named_by(query, all_tool_map.keys()))
 
     # Enforce minimum set size by padding from categories
     if len(tool_names) < _MIN_TOOL_SET_SIZE and fallback_categories:

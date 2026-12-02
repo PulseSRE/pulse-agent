@@ -204,7 +204,7 @@ Deployment is owned by the [Pulse Operator](https://github.com/PulseSRE/pulse-op
 - `context_bus.py` — shared context bus for cross-agent communication
 - `orchestrator.py` — intent classification + typo correction + agent routing for `/ws/agent`
 - `tool_usage.py` — tool invocation audit log (PostgreSQL, fire-and-forget recording, query/stats)
-- `tool_predictor.py` — adaptive tool selection engine (TF-IDF prediction, LLM fallback, co-occurrence expansion, real-time learning)
+- `tool_predictor.py` — adaptive tool selection engine (TF-IDF prediction, LLM fallback, co-occurrence expansion, real-time learning). Whatever it predicts, read tools whose names share a specific word with the request are added (`_tools_named_by`, at most 6, generic words and writes excluded), so "Audit RBAC" always gets `scan_rbac_risks`
 - `decorators.py` — typed `beta_tool` wrapper with optional `category`/`is_write` kwargs for auto-registration
 - `event_bus.py` — `EventBus` with `from_callbacks()` factory, replaces 7 individual callback params in agent loop
 - `evidence.py` — structured evidence and confidence derived from it (`derive_confidence`; the model's own figure is only a ceiling). `CallLedger` records each tool call as it finishes (from `on_tool_result`); monitor investigations and plan phases run with `label_tool_calls=True`, so results start `[call c3: tool]` and evidence cites the call. `ground_evidence` sources an item only if its cited call returned data (uncited items fall back to name matching against tools that did); anything else counts as unsourced, with the claim kept in `unverified_source`
