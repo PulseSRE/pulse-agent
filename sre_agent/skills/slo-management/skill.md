@@ -24,15 +24,6 @@ trigger_patterns:
   - "set.*slo\\b|define.*slo\\b|create.*slo\\b"
   - "availability.*target|reliability.*target"
   - "99\\.9|nines"
-tool_sequences:
-  check_slo: [get_prometheus_query]
-  define_slo: [get_prometheus_query]
-investigation_framework: |
-  1. Identify the service and SLO type (availability, latency, error rate)
-  2. Query Prometheus for current metric values
-  3. Calculate error budget remaining and burn rate
-  4. Determine alert level (ok/warning/critical)
-  5. Recommend actions if budget is depleting
 alert_triggers:
   - SLOBurnRateHigh
   - ErrorBudgetExhausted

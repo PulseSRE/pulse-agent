@@ -19,13 +19,6 @@ trigger_patterns:
   - "(postmortem|post.mortem|incident\\s+review|root\\s+cause\\s+report)\\b"
   - "root.cause.report|rca|what.happened"
   - "lessons.learned|prevention|action.items"
-investigation_framework: |
-  1. Reconstruct timeline from phase outputs and events
-  2. Identify root cause from diagnostic evidence
-  3. List contributing factors (config drift, missing alerts, etc.)
-  4. Calculate blast radius from dependency graph
-  5. Document actions taken during resolution
-  6. Recommend prevention measures
 alert_triggers: []
 cluster_components: []
 examples:

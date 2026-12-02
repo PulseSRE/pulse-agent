@@ -71,18 +71,6 @@ trigger_patterns:
   - "\\b(revoke|remove|take\\s+away|strip)\\b[^.?!\\n]{0,40}\\b(access|permissions?|rights|cluster.?admin)\\b"
   - "\\b(revoke|remove)\\b[^.?!\\n]{0,40}\\bfrom\\b[^.?!\\n]{0,40}\\b(cluster.?)?role.?binding"
   - "\\b(off|on)board(ing)?\\b"
-tool_sequences:
-  crashloop: [list_pods, describe_pod, get_pod_logs, get_events]
-  node_issue: [get_node_status, list_pods, get_events, get_prometheus_query]
-  deployment: [list_deployments, describe_deployment, get_events, get_pod_logs]
-  networking: [get_services, get_routes, describe_pod, get_events]
-investigation_framework: |
-  1. Identify affected resources and scope (single pod vs deployment vs node)
-  2. Check resource health status and recent events
-  3. Examine logs for error patterns
-  4. Query Prometheus for metric anomalies
-  5. Determine root cause and blast radius
-  6. Recommend targeted fix (not blind restarts)
 alert_triggers:
   - KubePodCrashLooping
   - KubePodNotReady

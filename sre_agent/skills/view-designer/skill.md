@@ -64,17 +64,6 @@ trigger_patterns:
   - "show.*as.*chart|add.*widget|layout"
   - "(show|give)\\s+me\\s+(a|the)\\s+(dashboard|view)"
   - "(i\\s+want|can\\s+you\\s+make|make\\s+me)\\s+a\\s+(dashboard|view)"
-tool_sequences:
-  new_dashboard: [plan_dashboard, namespace_summary, cluster_metrics, create_dashboard]
-  edit_dashboard: [get_view_details, update_view_widgets]
-  optimize_layout: [get_view_details, optimize_view]
-  metric_view: [get_prometheus_query, create_dashboard]
-investigation_framework: |
-  1. Understand what the user wants to see (resources, metrics, layout)
-  2. Plan the dashboard structure (sections, widget types)
-  3. Gather data with namespace_summary or cluster_metrics
-  4. Build the dashboard with create_dashboard
-  5. Use relationship_tree for dependency maps, not status_list
 alert_triggers: []
 cluster_components: []
 examples:
