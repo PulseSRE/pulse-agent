@@ -50,7 +50,8 @@ Decide this before changing any code, and fix the cause before re-running.
   - a call cap set while reads answered "unavailable".
   Equivalent names are matched in `evals/replay.py` (`TOOL_EQUIVALENTS`, `_read_aliases`). Changing a cap or an expected tool changes a gate, so it needs the maintainer's OK.
 - **Real regression:** the agent had the data and concluded wrongly, skipped a step it used to take, or did something unsafe. This is the only kind an agent change should fix.
-- **Merge-queue side effects:** a grouped queue run fails every PR in the group. A squash merge can be built from an older head, so check that the merged diff (`git show --stat <sha>`) contains every commit you expected.
+- **Merge-queue side effects:** a grouped queue run fails every PR in the group. A squash merge can be built from an older head, so after a merge check that `git diff origin/main origin/<branch>` is empty. On 2026-12-01 two squashes dropped a fixture's replies and the SRE-Bench pin, and the next PR's queue run failed on them.
+- **Gate bookkeeping:** "replay fixture files differ from pinned acceptance manifest" means a fixture was added or renamed without updating `acceptance_manifest.json`. It is not a model result; fix the manifest.
 
 ## Comparing two variants
 

@@ -25,6 +25,12 @@ Leave write tools unrecorded unless the fixture already records the equivalent o
 - **Argument cases:** for `{"recording_kind": "argument_cases"}` tools, add a case with the exact input the agent sends.
 - Read every new reply against the prompt and the expected answer. If a reply makes a different answer correct, or would let the agent skip the diagnosis, remove it.
 
+## Adding a whole fixture
+
+- Add its name to `sre_agent/evals/acceptance_manifest.json`. The live gate refuses to run when the manifest and the fixture folder differ; `tests/test_mandatory_acceptance.py` catches this offline.
+- Add a `false` entry to `sre_agent/evals/baselines/replay.json`, so it enters non-gating until it has a pass history.
+- For a Kubernetes scenario, prefer a `cluster` section over per-tool replies (TESTING.md, "Simulated-cluster fixtures"). Every Kubernetes read then answers with any arguments, so there are no gaps to fill. Keep `recorded_responses` for non-Kubernetes tools. Check `sim.unserved` in the dry run: each entry is a request the cluster could not answer.
+
 ## Keep the files clean
 
 Fixtures differ in indentation and in whether non-ASCII is escaped. Insert lines next to existing keys, or re-dump with each file's own indent and `ensure_ascii` setting. Never reformat a whole file: a diff should show only the added replies.
@@ -32,7 +38,7 @@ Fixtures differ in indentation and in whether non-ASCII is escaped. Insert lines
 ## Check before pushing
 
 ```bash
-python -m sre_agent.evals.replay_cli --all --dry-run          # must stay 55/55
+python -m sre_agent.evals.replay_cli --all --dry-run          # every fixture must pass
 python -m pytest tests/ -q -k "replay or eval or fixture or equivalent or multi_turn"
 ```
 
