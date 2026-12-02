@@ -142,9 +142,9 @@ def fingerprint_pod_logs(pod_name: str, namespace: str, tail_lines: int = 100) -
     Returns list of {category, pattern, skill_hint, count}.
     """
     try:
-        from .k8s_client import get_core_client, safe
+        from .k8s_client import get_core_client, read_pod_log, safe
 
-        result = safe(lambda: get_core_client().read_namespaced_pod_log(pod_name, namespace, tail_lines=tail_lines))
+        result = safe(lambda: read_pod_log(get_core_client(), pod_name, namespace, tail_lines=tail_lines))
 
         if isinstance(result, str) and not result.startswith("Error"):
             return fingerprint_text(result)

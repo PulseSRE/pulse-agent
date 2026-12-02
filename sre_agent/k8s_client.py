@@ -294,6 +294,28 @@ def get_raw_json(path: str, operation: str = "", *, query: dict[str, str] | None
     return json.loads(data)
 
 
+def read_pod_log(core: Any, name: str, namespace: str, **kwargs: Any) -> str:
+    """A pod's log as text.
+
+    ``CoreV1Api.read_namespaced_pod_log`` returns the body through the client's
+    ``str`` deserializer, which on kubernetes 35/36 turns the response bytes into
+    their repr: ``"b'line one\\nline two'"``, one line with literal ``\\n``.
+    Read the raw response and decode it instead. API errors raise as before.
+    """
+    response = core.read_namespaced_pod_log(name=name, namespace=namespace, _preload_content=False, **kwargs)
+    if isinstance(response, str):
+        return response
+    if isinstance(response, bytes | bytearray):
+        return response.decode("utf-8", errors="replace")
+    try:
+        data = response.data
+        return data.decode("utf-8", errors="replace") if isinstance(data, bytes | bytearray) else str(data or "")
+    finally:
+        release = getattr(response, "release_conn", None)
+        if callable(release):
+            release()
+
+
 def safe(fn) -> Any:
     """Wrap a k8s call so API errors return a structured error string."""
     try:

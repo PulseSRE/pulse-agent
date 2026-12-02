@@ -353,7 +353,7 @@ def get_pod_logs(namespace: str, pod_name: str, container: str = "", tail_lines:
     kwargs: dict = {"name": pod_name, "namespace": namespace, "tail_lines": tail_lines, "previous": previous}
     if container:
         kwargs["container"] = container
-    result = _kc.safe(lambda: _kc.get_core_client().read_namespaced_pod_log(**kwargs))
+    result = _kc.safe(lambda: _kc.read_pod_log(_kc.get_core_client(), **kwargs))
     if isinstance(result, ToolError):
         return str(result)
     log_text = result or ""

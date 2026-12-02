@@ -388,7 +388,7 @@ async def rest_log_counts(
 
     from fastapi.responses import JSONResponse
 
-    from ..k8s_client import get_core_client, safe
+    from ..k8s_client import get_core_client, read_pod_log, safe
     from ..k8s_tools.validators import _validate_k8s_namespace
 
     require_user_token(user_token)
@@ -424,7 +424,7 @@ async def rest_log_counts(
 
     async def _count_pod(pod_name: str) -> tuple[str, int]:
         try:
-            logs = await asyncio.to_thread(core.read_namespaced_pod_log, pod_name, namespace, tail_lines=tail_lines)
+            logs = await asyncio.to_thread(read_pod_log, core, pod_name, namespace, tail_lines=tail_lines)
             if isinstance(logs, str) and compiled:
                 return (pod_name, len(compiled.findall(logs)))
             return (pod_name, 0)
