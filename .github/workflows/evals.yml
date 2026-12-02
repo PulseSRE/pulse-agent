@@ -379,16 +379,19 @@ jobs:
           # Pinned, deliberately not @main. This step gates releases, so the
           # grader cannot be whatever sre-bench's default branch happens to be
           # at that minute: a fixture change there would move this gate with no
-          # commit here. 96e421b5 is v0.4.0 plus the crashloop-fixture
-          # causality fix (PulseSRE/sre-bench#1), which is what the green runs
-          # of this gate have been scored against.
+          # commit here. 81bbc42d is v0.4.1 (docs and version only since
+          # 96e421b5, which added the crashloop-fixture causality fix,
+          # PulseSRE/sre-bench#1) plus security_rbac_audit_safe holding the
+          # RBAC objects its findings name (PulseSRE/sre-bench#11): its
+          # cluster was empty, so an agent that listed the bindings itself
+          # was scored down for declining to call an empty listing clean.
           #
           # To move the pin: put the new sre-bench commit SHA (40 characters —
           # pip cannot fetch a short one) or vX.Y.Z tag here, run this workflow
           # from that branch via workflow_dispatch with run_live_judge=true, and
           # merge only if the sim gate still passes. A grader bump changes the
           # gate, so it is reviewed as a change to the gate.
-          pip install "sre-bench[vertex] @ git+https://github.com/PulseSRE/sre-bench.git@96e421b5042a8953757e9591fc9b5d68bee9b555"
+          pip install "sre-bench[vertex] @ git+https://github.com/PulseSRE/sre-bench.git@81bbc42da14284b239934b05e4d7f75862fde58f"
           python scripts/check_sim_adapter.py
           if [ "${{ github.event_name }}" = "schedule" ]; then
             SIM_REPEAT=5
