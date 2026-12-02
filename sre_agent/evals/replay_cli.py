@@ -382,9 +382,10 @@ async def _run_fixture_async(
         )
 
     harness = ReplayHarness(
-        fixture["recorded_responses"],
+        fixture.get("recorded_responses", {}),
         mode=mode or fixture.get("mode"),
         stub_config=stub_config,
+        cluster=fixture.get("cluster"),
     )
     client, thinking = _setup_model(model, dry_run)
 
@@ -409,6 +410,7 @@ async def _run_fixture_async(
             "fixture_state": result.get("fixture_state", {}),
             "unrecorded_tool_calls": result.get("unrecorded_tool_calls", []),
             "unoffered_recorded_tools": result.get("unoffered_recorded_tools", []),
+            "sim": result.get("sim"),
         }
 
         if use_judge:

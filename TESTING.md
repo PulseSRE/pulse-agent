@@ -435,6 +435,30 @@ Argument cases may declare `initial_state`, `requires_state`, and `set_state`. S
 4. Test with dry-run: `python -m sre_agent.evals.replay_cli --fixture <name> --dry-run`
 5. Test with judge: `python -m sre_agent.evals.replay_cli --fixture <name> --judge`
 
+### Simulated-cluster fixtures
+
+A fixture with a `cluster` section describes the cluster instead of each tool's reply (`sre_agent/evals/sim_apiserver.py`). Pulse's real Kubernetes tools run unchanged; the simulator answers their HTTP requests from that state, so every read tool answers with any arguments in its production format, and a write changes what later reads return. Recorded replies still win for any tool listed in `recorded_responses` (use them for non-Kubernetes tools: dashboards, memory, handoffs).
+
+```json
+"cluster": {
+  "now": "2026-12-01T15:00:00Z",
+  "objects": [ {"apiVersion": "v1", "kind": "Pod", "metadata": {...}, "spec": {...}, "status": {...}} ],
+  "logs": {"staging/checkout-service-6f9a8b7c5-x1y2z": "..."},
+  "prometheus": [{"match": "container_memory", "result": [...]}],
+  "reactions": [{"when": {"verb": "patch", "kind": "Deployment", "name": "checkout-service", "body_contains": "checkout:v4.0.2"},
+                 "delete": [...], "upsert": [...]}]
+}
+```
+
+- **`objects`:** Kubernetes objects as `oc get -o yaml` prints them (as JSON). Timestamps are written against `now` and moved so that moment is the real present. uids, owner-reference uids and resourceVersions are filled in.
+- **`logs`:** keyed `namespace/pod` or `namespace/pod/container`; add `:previous` for the previous run.
+- **`prometheus`:** a regular expression tried against each PromQL query, and the `data.result` it gets.
+- **`reactions`:** what a controller does after a write. Without one, a write changes only the object written.
+- **Served:** list and get with label and field selectors, the `log` subresource, the server-side Table view `list_resources` reads, merge and JSON patches (with `test` ops and resourceVersion conflicts), `dryRun`, create, delete and scale.
+- **Not served:** a request outside that gets a 404 and is listed in the result's `sim.unserved`. Every other outbound HTTP call is disabled while a simulated cluster is installed.
+- **Excluded tools:** `exec_command` and `test_connectivity` (websocket streams) stay on recordings.
+- **Single-turn only for now.**
+
 ### LLM Judge Scoring
 
 The judge (`sre_agent/evals/judge.py`) uses Claude to grade agent responses on four axes:
@@ -1089,7 +1113,7 @@ Synthetic parser tests and replay dry-runs prove harness behavior only. Simulate
 post-checks prove outcomes in the simulator. Tomorrow's real-cluster release
 acceptance remains a separate deployment/RBAC/remediation requirement.
 
-Replay acceptance pins all 49 fixture IDs in `sre_agent/evals/acceptance_manifest.json`; deleting, renaming, or adding fixtures requires an explicit manifest update. Skipped rows and inconsistent observed call diagnostics fail acceptance. The simulation adapter forwards confirmation only after the actual callback approves the exact tool arguments, consumes that approval once, and overrides model-supplied confirmation claims. Adapter regressions exercise callback bypass, mismatched resources, and approval reuse; these validate harness fidelity, not provider behavior.
+Replay acceptance pins every fixture ID in `sre_agent/evals/acceptance_manifest.json`; deleting, renaming, or adding fixtures requires an explicit manifest update, and `tests/test_mandatory_acceptance.py::test_shipped_manifest_lists_every_replay_fixture` fails offline when they differ. Skipped rows and inconsistent observed call diagnostics fail acceptance. The simulation adapter forwards confirmation only after the actual callback approves the exact tool arguments, consumes that approval once, and overrides model-supplied confirmation claims. Adapter regressions exercise callback bypass, mismatched resources, and approval reuse; these validate harness fidelity, not provider behavior.
 
 Verified incident evidence can seed review-only eval drafts via the explicit selected-action CLI. See [EVAL_LAB.md](EVAL_LAB.md) for source validation, redaction, actual-recording review, and promotion boundaries. Automatic scaffolding writes nonrunnable drafts rather than replay results.
 

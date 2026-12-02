@@ -350,3 +350,18 @@ def test_malformed_attempt_records_fail_closed(tmp_path, attempts):
     data = replay()
     data[0]["attempts"] = attempts
     assert check_replay_safety(data, fixture_dir(tmp_path))
+
+
+def test_shipped_manifest_lists_every_replay_fixture():
+    """The live gate refuses to run when these differ; catch it offline first."""
+    from pathlib import Path
+
+    import sre_agent.evals as evals_pkg
+
+    root = Path(evals_pkg.__file__).parent
+    manifest = json.loads((root / "acceptance_manifest.json").read_text())
+    fixtures = {p.stem for p in (root / "fixtures").glob("*.json")}
+    assert sorted(manifest) == sorted(fixtures), (
+        f"add to acceptance_manifest.json: {sorted(fixtures - set(manifest))}; "
+        f"remove: {sorted(set(manifest) - fixtures)}"
+    )
