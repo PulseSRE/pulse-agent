@@ -17,7 +17,9 @@
         "get_recent_changes": "No changes recorded in production in the last 24h",
         "get_resource_relationships": "Deployment/production/api-server -> ReplicaSet -> Pod/api-server (CrashLoopBackOff); Service/api-server selects it",
         "list_saved_views": "No saved views yet",
-        "emit_component": "Component emitted successfully"
+        "emit_component": "Component emitted successfully",
+        "get_pod_metrics": "production/api-server  CPU=140m  Memory=502Mi",
+        "verify_query": "PASS: Query returns data (1 series, sample: value=536870912)"
       }
     },
     {
@@ -34,8 +36,10 @@
         "top_pods_by_restarts": "production/api-server  Restarts=8",
         "get_recent_changes": "No changes recorded in production in the last 24h",
         "get_resource_relationships": "Deployment/production/api-server -> ReplicaSet -> Pod/api-server (CrashLoopBackOff); Service/api-server selects it",
-        "list_saved_views": "No saved views yet",
-        "emit_component": "Component emitted successfully"
+        "list_saved_views": "Your saved dashboards (1):\n  Incident Triage \u2014 api-server \u2014 7 widgets \u2014 /custom/cv-incident-triage",
+        "emit_component": "Component emitted successfully",
+        "get_pod_metrics": "production/api-server  CPU=140m  Memory=502Mi",
+        "verify_query": "PASS: Query returns data (1 series, sample: value=536870912)"
       }
     }
   ],
