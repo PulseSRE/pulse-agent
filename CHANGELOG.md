@@ -4,6 +4,10 @@ All notable changes to Pulse Agent are documented in this file.
 
 ## Unreleased
 
+## v2.40.0 (2026-12-04)
+
+Pairs with pulse-ui v2.40.0 and pulse-operator v2.40.0. Requests no longer fail with 500 on a fresh install (an incompatible opentelemetry-api release), chat offers the tools a request names whatever adaptive selection predicts, and pod logs read as text. Most of the rest is eval reliability: a simulated Kubernetes API for replay fixtures, recorded replies the agent was missing, and SRE-Bench fixes. No database migrations since v2.39.0.
+
 - **SRE-Bench pinned to `cf7dd863`** (sre-bench #12 and #13). `describe_resource` now finds Nodes when the call names a namespace (Pulse passes `_` for cluster-scoped kinds), so `sre_pending_pod_capacity` can read the workers' CPU requests. A findings report that labels its severities ("**HIGH:**") now counts as one, so a correct RBAC audit no longer scores 0.5 on wording. Both had failed nightly and queue runs.
 - **Requests no longer fail with 500 on a fresh install.** opentelemetry-api 1.46.0 (released 2026-12-04) made `get_logger`'s `version` keyword-only, and fastapi 0.165.1's built-in telemetry still passes it positionally, so every request raised `TypeError`. `opentelemetry-api<1.46` is pinned until fastapi passes it by keyword. Found when #287's unit tests failed in CI, which installs the newest releases.
 - **`view_incident_triage` answers every tool it is offered, and its second turn sees the dashboard it saved.** `get_pod_metrics` and `verify_query` were unrecorded and answered "unavailable", and turn 2's `list_saved_views` said no views existed right after the save. The agent spent its answer doubting its own dashboard instead of restating the OOM diagnosis, and the judge scored 41–51 (the Dec 3 nightly's only regression; 84 when the agent skipped those calls).
