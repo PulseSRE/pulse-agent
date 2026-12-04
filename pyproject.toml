@@ -10,6 +10,11 @@ dependencies = [
     "kubernetes>=35.0.0,<37.0.0",
     "rich>=15.0.0",
     "fastapi>=0.135.0",
+    # fastapi's built-in telemetry (0.165.1) passes get_logger(name, version,
+    # schema_url) positionally; opentelemetry-api 1.46.0 made those keyword-only,
+    # so every request raised TypeError and returned 500. Lift once fastapi
+    # calls it by keyword.
+    "opentelemetry-api<1.46",
     "uvicorn[standard]>=0.42.0",
     "websockets>=17.0",
     "pydantic-settings>=2.13.0",
