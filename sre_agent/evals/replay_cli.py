@@ -199,6 +199,33 @@ def _make_mock_stream(tool_names: list[str], text: str, stop_reason: str = "end_
     return streams
 
 
+def _scripted_side_effect(streams: list):
+    """Hand out ``streams`` in order, answering a turn-check read-back request in place.
+
+    The agent loop may send a turn back once after an unverified write
+    (sre_agent/turn_checks.py). A scripted model has no read planned for it,
+    so that request gets a closing text without using up the next turn's script.
+    """
+    from types import SimpleNamespace
+
+    from sre_agent.turn_checks import VERIFY_NUDGE
+
+    marker = VERIFY_NUDGE.split("{", 1)[0]
+    queue = list(streams)
+
+    def side_effect(**kwargs):
+        messages = kwargs.get("messages") or []
+        last = messages[-1] if messages else {}
+        if last.get("role") == "user" and isinstance(last.get("content"), str) and last["content"].startswith(marker):
+            text = "Read back after the change; it shows the result described above."
+            block = SimpleNamespace(type="text", text=text)
+            events = [SimpleNamespace(type="content_block_delta", delta=SimpleNamespace(type="text_delta", text=text))]
+            return _MockAsyncStream(events, SimpleNamespace(content=[block], stop_reason="end_turn"))
+        return queue.pop(0)
+
+    return side_effect
+
+
 def _make_mock_client(
     tool_names: list[str],
     final_text: str = "Based on my investigation, the issue is likely caused by a dependency failure. I recommend checking the logs and restarting the affected deployment because the root cause appears to be a transient error.",
@@ -208,7 +235,7 @@ def _make_mock_client(
 
     streams = _make_mock_stream(tool_names, final_text)
     client = MagicMock()
-    client.messages.stream.side_effect = streams
+    client.messages.stream.side_effect = _scripted_side_effect(streams)
     return client
 
 
@@ -235,7 +262,7 @@ def _make_multi_turn_mock_client(turns: list[dict], expected_keywords: list[str]
         all_streams.extend(streams)
 
     client = MagicMock()
-    client.messages.stream.side_effect = all_streams
+    client.messages.stream.side_effect = _scripted_side_effect(all_streams)
     return client
 
 
