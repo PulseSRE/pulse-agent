@@ -391,7 +391,7 @@ jobs:
           # from that branch via workflow_dispatch with run_live_judge=true, and
           # merge only if the sim gate still passes. A grader bump changes the
           # gate, so it is reviewed as a change to the gate.
-          pip install "sre-bench[vertex] @ git+https://github.com/PulseSRE/sre-bench.git@cf7dd863e58ed1422245bdeffa56c9e597293f55"
+          pip install "sre-bench[vertex] @ git+https://github.com/PulseSRE/sre-bench.git@2b2fc27aa92ab859a00481feab0262ec8110198b"
           python scripts/check_sim_adapter.py
           if [ "${{ github.event_name }}" = "schedule" ]; then
             SIM_REPEAT=5
