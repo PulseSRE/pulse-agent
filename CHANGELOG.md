@@ -4,6 +4,8 @@ All notable changes to Pulse Agent are documented in this file.
 
 ## Unreleased
 
+- **SRE-Bench pinned to `2b2fc27`** (sre-bench #14). A diagnosis that explains its cause as reasons or blockers ("for two reasons", "Why it's stuck", "blocked by") now counts as one; a correct `sre_pending_pod_capacity` answer worded that way failed the v2.40.0 tag run's gate.
+
 ## v2.40.0 (2026-12-04)
 
 Pairs with pulse-ui v2.40.0 and pulse-operator v2.40.0. Requests no longer fail with 500 on a fresh install (an incompatible opentelemetry-api release), chat offers the tools a request names whatever adaptive selection predicts, and pod logs read as text. Most of the rest is eval reliability: a simulated Kubernetes API for replay fixtures, recorded replies the agent was missing, and SRE-Bench fixes. No database migrations since v2.39.0.
