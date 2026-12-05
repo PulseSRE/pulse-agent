@@ -54,12 +54,12 @@ For pulse-operator (the same `vX.Y.Z` as the agent and UI; its line before v2.39
 
 1. Bump `OperatorVersion` in `internal/controller/compat.go` to the tag without `v`. `release.yml` refuses a tag that does not match.
 2. Cut a `## vX.Y.Z (date)` section in its `CHANGELOG.md` from `Unreleased`, saying which agent/UI pair it pairs with and any behaviour change on upgrade, and add the release to Pages (`docs/index.html`: header version, "What's new", footer, example CR images).
-3. Tag it. `release.yml` builds the operator, bundle and catalog images (the CSV version and `replaces` are set from the tag in CI) and `github-release.yml` publishes the GitHub Release from the changelog section.
+3. Merge it; `tag-release.yml` tags it. `release.yml` builds the operator, bundle and catalog images (the CSV version and `replaces` are set from the tag in CI) and `github-release.yml` publishes the GitHub Release from the changelog section.
 4. When the operator's own code does not change, its release is still cut: the version, operand pins, changelog and Pages say which agent/UI images it runs, and note any agent migrations that run on start.
 
 Also check sre-bench: its README and Pages cite Pulse's simulation scores by version.
 
-**Tags.** Tag pushes are made from the maintainer's machine, with their GitHub credentials. Keep one script that pushes every tag of a release, agent, UI and operator together, and skips any tag already on GitHub so it can be re-run. After the push, verify in each repository: the image build, the GitHub Release (and that it is marked latest), version-sync for the agent/UI pair, and for the operator the bundle and catalog images.
+**Tags.** Merging a release PR tags it: `tag-release.yml` in each repository runs on a push to main whose commit subject is `release: vX.Y.Z` (or `Release vX.Y.Z`), checks that the version in the code matches (`pyproject.toml`, `package.json`, `OperatorVersion`), and pushes `vX.Y.Z`; an existing tag is left alone. It pushes with the `RELEASE_TAG_TOKEN` secret, a fine-grained token with Contents read/write, because a tag pushed with the default `GITHUB_TOKEN` does not start the tag workflows. Without the secret the job fails and says so; tag by hand then, from the maintainer's machine. After the tag, verify in each repository: the image build, the GitHub Release (and that it is marked latest), version-sync for the agent/UI pair, and for the operator the bundle and catalog images.
 
 ## Deploy and recover
 
