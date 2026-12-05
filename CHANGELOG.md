@@ -5,6 +5,7 @@ All notable changes to Pulse Agent are documented in this file.
 ## Unreleased
 
 - **SRE-Bench pinned to `2b2fc27`** (sre-bench #14). A diagnosis that explains its cause as reasons or blockers ("for two reasons", "Why it's stuck", "blocked by") now counts as one; a correct `sre_pending_pod_capacity` answer worded that way failed the v2.40.0 tag run's gate.
+- **Merging a release PR tags it.** `tag-release.yml` pushes `vX.Y.Z` when a `release: vX.Y.Z` commit lands on main and the version in `pyproject.toml` matches, using the `RELEASE_TAG_TOKEN` secret so the tag starts the image build and GitHub Release as a hand-pushed tag does. pulse-ui and pulse-operator get the same workflow.
 
 ## v2.40.0 (2026-12-04)
 

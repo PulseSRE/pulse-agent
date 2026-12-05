@@ -16,9 +16,9 @@ Use [RELEASE.md](../../../RELEASE.md) as the maintained procedure. Agent, UI and
 2. Run complete backend/static tests using a disposable PostgreSQL database and UI checks in the actual pulse-ui checkout.
 3. Run `make eval-gate` for actual provider-backed replay; collect its transcript/score/baseline artifacts. Offline fixture-suite scores are informational and cannot establish agent quality.
 4. Review source/security changes and update changelogs and affected guides. Record actual test counts and skipped/blocked checks.
-5. Bump the agent and UI to the release version, review changes, commit and tag them. `scripts/bump-version.sh` only edits the agent package/README.
+5. Bump the agent and UI to the release version, review changes, and commit them as `release: vX.Y.Z`; merging that PR tags it (`tag-release.yml`). `scripts/bump-version.sh` only edits the agent package/README.
    **Always release pulse-operator with the same version** ("Every release covers all three repositories" in RELEASE.md): `OperatorVersion` in `compat.go`, the manager image in `deploy/operator.yaml`, the agent/UI/MCP/Helm-runner digests (resolved from the agent/UI `build-push.yml` run summaries after their tags build), a CHANGELOG section and Pages. Check sre-bench's cited scores too.
-   Give the user one tag script that pushes the tags and skips tags that already exist; the operator tag follows once its pin commit has merged.
+   Tags come from `tag-release.yml` when each release PR merges (operator last, after its digest commit). If the job reports `RELEASE_TAG_TOKEN` missing, give the user one tag script that pushes the tags and skips tags that already exist.
 6. Publish only within user authorization; verify image builds, releases (each marked latest), paired-version checks, the operator's bundle and catalog images, and remote CI.
 7. Deployment is a distinct authorized action through pulse-operator. Cluster acceptance is required before declaring deployment healthy.
 

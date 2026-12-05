@@ -1,0 +1,79 @@
+name: Tag release
+
+# Pushes the vX.Y.Z tag when a release commit ("release: vX.Y.Z" or
+# "Release vX.Y.Z") lands on main, so nobody has to tag by hand. Merging the
+# release PR is the approval; the tag then starts the image builds and the
+# GitHub Release exactly as a hand-pushed tag does.
+#
+# Needs the RELEASE_TAG_TOKEN secret: a fine-grained token with Contents
+# read/write on this repository. A tag pushed with the default GITHUB_TOKEN
+# would not start the tag workflows, which is why it is not used here.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tag-release
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    if: "startsWith(github.event.head_commit.message, 'release: v') || startsWith(github.event.head_commit.message, 'Release v')"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read the version from the commit
+        id: v
+        env:
+          SUBJECT: ${{ github.event.head_commit.message }}
+        run: |
+          first="${SUBJECT%%$'\n'*}"
+          version="$(printf '%s' "$first" | sed -nE 's/^([Rr]elease:? )v([0-9]+\.[0-9]+\.[0-9]+)( .*)?$/\2/p')"
+          if [ -z "$version" ]; then
+            echo "::error::Release commit subject has no vX.Y.Z: $first"; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+
+      - name: Check the token
+        env:
+          TOKEN: ${{ secrets.RELEASE_TAG_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::RELEASE_TAG_TOKEN is not set, so ${{ steps.v.outputs.tag }} was not tagged. Add the secret, then re-run this job."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          token: ${{ secrets.RELEASE_TAG_TOKEN }}
+          fetch-depth: 1
+
+      - name: Check the code carries the same version
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          found="$(sed -nE 's/^version *= *"([^"]+)".*/\1/p' pyproject.toml | head -1)"
+          if [ "$found" != "$VERSION" ]; then
+            echo "::error::pyproject.toml says $found, the commit says $VERSION. Not tagging."
+            exit 1
+          fi
+
+      - name: Push the tag
+        env:
+          TAG: ${{ steps.v.outputs.tag }}
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+            echo "$TAG already exists; nothing to do."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "Pulse $TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
+          echo "Pushed $TAG at ${GITHUB_SHA::7}" >> "$GITHUB_STEP_SUMMARY"
+
