@@ -235,3 +235,29 @@ def test_incident_routes_require_auth(client):
     item_id = _incident()
     assert client.get(f"/inbox/{item_id}/activity").status_code == 401
     assert client.post(f"/inbox/{item_id}/notes", json={"text": "x"}).status_code == 401
+
+
+def test_fix_history_filters_by_finding(client):
+    """The incident page asks for the fixes of its own finding."""
+    import time as _time
+
+    from sre_agent.db import get_database
+
+    db = get_database()
+    db.execute("DELETE FROM actions")
+    now = int(_time.time() * 1000)
+    for i, finding in enumerate(["f-mine", "f-other", "f-mine"]):
+        db.execute(
+            "INSERT INTO actions (id, finding_id, timestamp, category, tool, input, status) "
+            "VALUES (?, ?, ?, 'crashloop', 'delete_pod', '{}', 'completed')",
+            (f"act{i}", finding, now - i),
+        )
+    db.commit()
+    try:
+        r = client.get("/fix-history?finding_id=f-mine", headers=_headers())
+        assert r.status_code == 200
+        assert sorted(a["id"] for a in r.json()["actions"]) == ["act0", "act2"]
+        assert client.get("/fix-history?finding_id=x' OR '1'='1", headers=_headers()).json()["total"] == 0
+    finally:
+        db.execute("DELETE FROM actions")
+        db.commit()
