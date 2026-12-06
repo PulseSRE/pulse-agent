@@ -171,6 +171,7 @@ async def rest_fix_history(
     since: int | None = Query(None),
     search: str | None = Query(None),
     verification: str | None = Query(None, pattern="^(held|not_held)$"),
+    finding_id: str | None = Query(None, max_length=256),
     _auth=Depends(verify_token),
 ):
     """Paginated fix history (Protocol v2). Requires token auth."""
@@ -185,6 +186,8 @@ async def rest_fix_history(
         filters["search"] = search
     if verification:
         filters["verification"] = verification
+    if finding_id:
+        filters["finding_id"] = finding_id
     return await asyncio.to_thread(get_fix_history, page=page, page_size=page_size, filters=filters or None)
 
 

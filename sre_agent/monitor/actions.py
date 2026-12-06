@@ -103,6 +103,9 @@ def get_fix_history(page: int = 1, page_size: int = 20, filters: dict | None = N
             if verification:
                 where_parts.append(f"verification_status IN ({', '.join('?' for _ in verification)})")
                 params.extend(verification)
+            if filters.get("finding_id"):
+                where_parts.append("finding_id = ?")
+                params.append(filters["finding_id"])
             if filters.get("search"):
                 where_parts.append("(tool LIKE ? OR reasoning LIKE ?)")
                 params.extend([f"%{filters['search']}%", f"%{filters['search']}%"])

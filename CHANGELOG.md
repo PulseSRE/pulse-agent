@@ -4,6 +4,7 @@ All notable changes to Pulse Agent are documented in this file.
 
 ## Unreleased
 
+- **Inbox items can be worked as incidents.** `GET /inbox/{id}/activity` gives one log, oldest first: when it was opened, status changes, notes, commands people ran outside Pulse, assignment, the postmortem and its follow-ups. `POST /inbox/{id}/notes` and `POST /inbox/{id}/assign` (a user or `group:<name>`; nobody is notified) add to it. `GET /inbox/{id}/postmortem` returns a draft built from the item, its investigation and the log, without a model call, and leaves what went well and what hurt for a person to write; `POST /inbox/{id}/postmortem` publishes it, creates each follow-up as an Inbox task linked to the incident, and can resolve the incident. Migration 045 adds `inbox_activity`. `GET /fix-history` takes `finding_id`, so the incident page can show the fixes for its own finding.
 - **SRE-Bench pinned to `2b2fc27`** (sre-bench #14). A diagnosis that explains its cause as reasons or blockers ("for two reasons", "Why it's stuck", "blocked by") now counts as one; a correct `sre_pending_pod_capacity` answer worded that way failed the v2.40.0 tag run's gate.
 - **Merging a release PR tags it.** `tag-release.yml` pushes `vX.Y.Z` when a `release: vX.Y.Z` commit lands on main and the version in `pyproject.toml` matches, using the `RELEASE_TAG_TOKEN` secret so the tag starts the image build and GitHub Release as a hand-pushed tag does. pulse-ui and pulse-operator get the same workflow.
 

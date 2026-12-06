@@ -502,3 +502,70 @@ async def create_runbook_from_item(item_id: str, actor: str = Depends(require_ad
     skill_name = path.rsplit("/", 2)[-2] if "/" in path else path
     logger.info("Runbook skill '%s' drafted from inbox item %s by '%s'", skill_name, item_id, actor)
     return {"skill": skill_name, "path": path, "reviewed": False}
+
+
+# -- Incident log and postmortem (sre_agent/incident.py) ---------------------
+
+
+async def _incident_call(fn, *args):
+    from ..incident import IncidentError
+
+    try:
+        return await asyncio.to_thread(fn, *args)
+    except IncidentError as e:
+        raise HTTPException(status_code=e.status, detail=str(e)) from None
+
+
+async def _json_body(request: Request) -> dict:
+    try:
+        body = await request.json()
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Body must be JSON") from None
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=422, detail="Body must be a JSON object")
+    return body
+
+
+@router.get("/inbox/{item_id}/activity")
+async def rest_item_activity(item_id: str):
+    """The item's log: opened, status changes, notes, outside actions, assignment, postmortem."""
+    from ..incident import activity
+
+    return {"entries": await _incident_call(activity, item_id)}
+
+
+@router.post("/inbox/{item_id}/notes", status_code=201)
+async def rest_add_note(item_id: str, request: Request, owner: str = Depends(get_owner)):
+    """Add a note, or record a command run outside Pulse (``kind: external_action``)."""
+    from ..incident import add_note
+
+    body = await _json_body(request)
+    return await _incident_call(add_note, item_id, owner, body.get("text"), body.get("kind", "note"))
+
+
+@router.post("/inbox/{item_id}/assign")
+async def rest_assign_item(item_id: str, request: Request, owner: str = Depends(get_owner)):
+    """Make a user or ``group:<name>`` the owner. Records who did it; notifies nobody."""
+    from ..incident import assign
+
+    body = await _json_body(request)
+    return await _incident_call(assign, item_id, owner, body.get("assignee"))
+
+
+@router.get("/inbox/{item_id}/postmortem")
+async def rest_get_postmortem(item_id: str):
+    """A draft assembled from the item, its investigation and its log, and the published postmortem if any."""
+    from ..incident import get_postmortem
+
+    return await _incident_call(get_postmortem, item_id)
+
+
+@router.post("/inbox/{item_id}/postmortem")
+async def rest_publish_postmortem(item_id: str, request: Request, owner: str = Depends(get_owner)):
+    """Publish (or republish) the postmortem, create its follow-ups as linked tasks, optionally resolve."""
+    from ..incident import publish_postmortem
+
+    body = await _json_body(request)
+    return await _incident_call(
+        publish_postmortem, item_id, owner, body.get("text"), body.get("follow_ups"), bool(body.get("resolve"))
+    )

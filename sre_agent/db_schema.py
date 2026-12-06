@@ -857,3 +857,17 @@ RBAC_LEDGER_VERIFY_SCHEMA = """
 ALTER TABLE pulse_write_ledger ADD COLUMN IF NOT EXISTS resource_version TEXT NOT NULL DEFAULT '';
 ALTER TABLE pulse_write_ledger ADD COLUMN IF NOT EXISTS actor_verified BOOLEAN NOT NULL DEFAULT FALSE
 """
+
+
+INBOX_ACTIVITY_SCHEMA = """
+CREATE TABLE IF NOT EXISTS inbox_activity (
+    id SERIAL PRIMARY KEY,
+    item_id TEXT NOT NULL,
+    at BIGINT NOT NULL,
+    actor TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    text TEXT NOT NULL DEFAULT '',
+    metadata JSONB NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS idx_inbox_activity_item ON inbox_activity (item_id, at);
+"""
