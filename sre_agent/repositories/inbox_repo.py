@@ -717,6 +717,38 @@ class InboxRepository(BaseRepository):
         )
         self.db.commit()
 
+    # -- Incident log (inbox_activity) ---------------------------------------
+
+    def add_activity(self, item_id: str, at: int, actor: str, kind: str, text: str, metadata_json: str = "{}") -> int:
+        cur = self.db.execute(
+            "INSERT INTO inbox_activity (item_id, at, actor, kind, text, metadata) "
+            "VALUES (?, ?, ?, ?, ?, ?::jsonb) RETURNING id",
+            (item_id, at, actor, kind, text, metadata_json),
+        )
+        row = cur.fetchone()
+        self.db.commit()
+        return int(row[0]) if row else 0
+
+    def list_activity(self, item_id: str, limit: int = 500) -> list[dict[str, Any]]:
+        return self.db.fetchall(
+            "SELECT id, at, actor, kind, text, metadata FROM inbox_activity WHERE item_id = ? ORDER BY at, id LIMIT ?",
+            (item_id, limit),
+        )
+
+    def list_item_interactions(self, item_id: str, limit: int = 500) -> list[dict[str, Any]]:
+        return self.db.fetchall(
+            "SELECT EXTRACT(EPOCH FROM timestamp)::bigint AS at, actor, interaction_type, decision "
+            "FROM user_interactions WHERE item_id = ? ORDER BY timestamp LIMIT ?",
+            (item_id, limit),
+        )
+
+    def set_claimed_by(self, item_id: str, assignee: str, now: int) -> None:
+        self.db.execute(
+            "UPDATE inbox_items SET claimed_by = ?, claimed_at = ?, updated_at = ? WHERE id = ?",
+            (assignee, now, now, item_id),
+        )
+        self.db.commit()
+
 
 # -- Singleton ---------------------------------------------------------------
 

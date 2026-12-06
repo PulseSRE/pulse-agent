@@ -432,11 +432,12 @@ def test_agent_write_tools_store_only_the_target_never_the_arguments(_db):
     assert "cat /etc/secret" not in stored and "hunter2" not in stored
 
 
-def test_migrations_043_044_are_last_and_idempotent(_db):
+def test_migrations_043_044_are_registered_and_idempotent(_db):
     from sre_agent.db_migrations import MIGRATIONS, _migrate_043_rbac_history, _migrate_044_rbac_ledger_verify
 
-    assert MIGRATIONS[-2] == (43, "rbac_history", _migrate_043_rbac_history)
-    assert MIGRATIONS[-1] == (44, "rbac_ledger_verify", _migrate_044_rbac_ledger_verify)
+    by_number = {n: (name, fn) for n, name, fn in MIGRATIONS}
+    assert by_number[43] == ("rbac_history", _migrate_043_rbac_history)
+    assert by_number[44] == ("rbac_ledger_verify", _migrate_044_rbac_ledger_verify)
     _migrate_043_rbac_history(_db)
     _migrate_043_rbac_history(_db)
     _migrate_044_rbac_ledger_verify(_db)
