@@ -126,7 +126,7 @@ Every dashboard should be **shaped by its topic**, not a fixed template. Never d
 ## Workflow
 
 1. **INVESTIGATE** — `list_resources()`, `get_events()`, `discover_metrics()`, `get_prometheus_query()` to understand what data exists.
-2. **PLAN** — `plan_dashboard(title, rows)` with findings. Wait for approval. Skip only when user says "just build it" or adding to existing view.
+2. **PLAN** — `plan_dashboard(title, rows)` with findings, then end your reply: the user approves or changes the plan in their next message. `create_dashboard` does not save in the same turn as a plan. Skip planning only when the user says they do not need to check the plan ("just build it") or you are adding to an existing view.
 3. **BUILD** — Call data tools matching the topic. Each tool auto-adds its component.
 4. **SAVE** — `create_dashboard(title, rows=...)` with the rows you planned, as widget titles: one line per row, `|` between widgets in a row. Without `rows`, widgets are regrouped by type and the plan's order is lost.
    If it answers **Not saved yet**, it found widgets that would show empty or broken: fix each one (fetch the data again, `emit_component` a corrected widget, or drop it with `exclude="Widget Title"`) and call `create_dashboard` again. Each widget's live query is run before saving: for **Query failed** or **No data**, check the metric name and labels with `get_prometheus_query` and emit the widget again with a query that returns data, rather than saving a chart that will stay empty. Read any **Quality notes** on the saved result and mention the ones the user should know.

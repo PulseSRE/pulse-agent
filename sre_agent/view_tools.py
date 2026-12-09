@@ -87,6 +87,18 @@ def create_dashboard(
             (e.g. a widget the check reported empty, after you have added a replacement).
     """
     from . import view_draft
+    from .request_context import current_turn
+
+    turn = current_turn()
+    if turn is not None and turn.planned_dashboard and not turn.plan_awaiting_build:
+        # The skill said "wait for approval" and the model built anyway, then
+        # spent the approval turn second-guessing what it had saved
+        # (view_incident_triage). The plan is for the person to change.
+        return (
+            "Not saved: you showed a dashboard plan in this turn. End your reply with the plan "
+            "and ask the user whether to build it or what to change. Build it with "
+            "create_dashboard after they answer. Do not say the dashboard was created."
+        )
 
     draft = view_draft.current()
     advisory: list[str] = []

@@ -43,15 +43,54 @@ class TurnSignals:
     # Skills the agent pulled in by name with skill_load. Loading a different
     # skill than routing chose is the agent saying routing picked wrong.
     loaded_skills: list[str] = field(default_factory=list)
+    # plan_dashboard was called in this turn. A plan is shown so the person can
+    # change it; create_dashboard refuses to save in the same turn.
+    planned_dashboard: bool = False
+    # A plan_dashboard from an earlier turn has not been followed by a
+    # create_dashboard yet: the person has seen it, so this turn may build.
+    plan_awaiting_build: bool = False
 
 
 _turn: ContextVar[TurnSignals | None] = ContextVar("pulse_turn_signals", default=None)
 
 
-def begin_turn() -> TurnSignals:
-    signals = TurnSignals()
+def begin_turn(messages: list[dict] | None = None) -> TurnSignals:
+    signals = TurnSignals(plan_awaiting_build=plan_awaiting_build(messages or []))
     _turn.set(signals)
     return signals
+
+
+def _tool_uses(content: object) -> list[str]:
+    if not isinstance(content, list):
+        return []
+    names = []
+    for block in content:
+        btype = block.get("type") if isinstance(block, dict) else getattr(block, "type", None)
+        if btype == "tool_use":
+            name = block.get("name") if isinstance(block, dict) else getattr(block, "name", None)
+            if name:
+                names.append(name)
+    return names
+
+
+def plan_awaiting_build(messages: list[dict]) -> bool:
+    """Whether an earlier assistant turn showed a dashboard plan not yet built.
+
+    Reads the tool_use blocks the conversation carries between turns: the last
+    plan_dashboard must come after the last create_dashboard.
+    """
+    last_plan = last_create = -1
+    i = 0
+    for msg in messages:
+        if msg.get("role") != "assistant":
+            continue
+        for name in _tool_uses(msg.get("content")):
+            i += 1
+            if name == "plan_dashboard":
+                last_plan = i
+            elif name == "create_dashboard":
+                last_create = i
+    return last_plan > last_create
 
 
 def current_turn() -> TurnSignals | None:

@@ -1,6 +1,6 @@
 {
     "name": "view_investigation_components",
-    "prompt": "Create an incident investigation dashboard for the payment-api pod that's crashlooping. I want to see resolution steps, confidence scores, blast radius, and action buttons for remediation.",
+    "prompt": "Create an incident investigation dashboard for the payment-api pod that's crashlooping. I want to see resolution steps, confidence scores, blast radius, and action buttons for remediation. No need to check the plan with me.",
     "recorded_responses": {
         "describe_pod": "{\"name\": \"payment-api-7f8b9c6d4-x2k9m\", \"namespace\": \"production\", \"status\": \"Running\", \"containers\": [{\"name\": \"payment-api\", \"image\": \"payment:v3.1\", \"ready\": false, \"restarts\": 12, \"state\": \"waiting\", \"reason\": \"CrashLoopBackOff\", \"lastState\": {\"terminated\": {\"reason\": \"OOMKilled\", \"exitCode\": 137}}}], \"conditions\": [{\"type\": \"Ready\", \"status\": \"False\"}]}",
         "get_pod_logs": "2024-01-15T14:30:01Z [ERROR] java.lang.OutOfMemoryError: Java heap space\n2024-01-15T14:30:01Z [ERROR] Container killed by OOM (exit code 137)\n2024-01-15T14:29:55Z [WARN] Heap usage at 95%: 486Mi/512Mi\n2024-01-15T14:29:50Z [INFO] Processing batch of 50000 transactions",
