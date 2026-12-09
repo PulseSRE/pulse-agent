@@ -13,8 +13,14 @@ def _call(**kw):
 
 def test_image_deploy_becomes_a_prefill_component():
     comp, err = build_deploy_prefill(
-        "web", "shop", image="quay.io/acme/web:1.4", port=8080, replicas=2, env="LOG_LEVEL=info, REGION=us-east-1",
-        cpu_request="250m", memory_request="256Mi",
+        "web",
+        "shop",
+        image="quay.io/acme/web:1.4",
+        port=8080,
+        replicas=2,
+        env="LOG_LEVEL=info, REGION=us-east-1",
+        cpu_request="250m",
+        memory_request="256Mi",
     )
     assert err is None
     assert comp == {
