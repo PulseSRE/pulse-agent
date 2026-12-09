@@ -32,6 +32,7 @@ from .config import get_settings
 # ALL_TOOLS remains the curated SRE-mode default set (skills select additional
 # tools dynamically). The full registry is available via tool_discovery.discover_tools().
 from .fleet_tools import FLEET_TOOLS
+from .form_tools import FORM_TOOLS
 from .git_tools import GIT_TOOLS
 from .gitops_tools import GITOPS_TOOLS
 from .handoff_tools import request_security_scan
@@ -78,6 +79,7 @@ ALL_TOOLS: list[Any] = (
     + SILENCE_TOOLS
     + RBAC_TOOLS
     + RBAC_WRITE_TOOLS
+    + FORM_TOOLS
     + [
         request_security_scan,
         namespace_summary,

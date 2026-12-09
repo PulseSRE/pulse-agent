@@ -26,6 +26,7 @@ _TOOL_MODULES = [
     "sre_agent.silence_tools",
     "sre_agent.rbac_tools",
     "sre_agent.rbac_writes",
+    "sre_agent.form_tools",
     "sre_agent.predict_tools",
     "sre_agent.handoff_tools",
     "sre_agent.inbox",

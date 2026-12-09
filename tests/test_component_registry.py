@@ -332,6 +332,7 @@ class TestFrontendContract:
             "status_pipeline",
             "upgrade_graph",
             "rollout_history",
+            "form_prefill",
         }
     )
 
