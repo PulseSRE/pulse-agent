@@ -96,6 +96,8 @@ TOOL_CATEGORIES = {
             "imagepullsecret",
         ],
         "tools": [
+            # Prepares "Deploy an app" for the person to review; creates nothing.
+            "prepare_deploy_form",
             "list_resources",
             "list_pods",
             "describe_pod",

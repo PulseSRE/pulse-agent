@@ -284,6 +284,12 @@ EVAL_PROMPTS: list[tuple[str, list[str], str, str]] = [
         "Silence proposal then a confirm-gated create",
     ),
     (
+        "deploy quay.io/acme/web:1.4 as web in shop on port 8080 with 2 replicas",
+        ["prepare_deploy_form"],
+        "sre",
+        "A new app goes through the Deploy form, prepared for review; nothing created from chat",
+    ),
+    (
         "expire the maintenance silence for worker-5, the node is back",
         ["list_silences", "expire_silence"],
         "sre",

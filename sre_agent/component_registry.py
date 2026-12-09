@@ -411,6 +411,34 @@ register_component(
 
 register_component(
     ComponentKind(
+        name="form_prefill",
+        description="A form in the console prepared with values, for the person to review and submit",
+        category="action",
+        required_fields=["form", "values"],
+        optional_fields=["title", "summary"],
+        title_required=False,
+        example={
+            "kind": "form_prefill",
+            "form": "deploy_app",
+            "title": "Deploy web in shop",
+            "summary": "quay.io/acme/web:1.4 · 2 replicas · port 8080 with a route",
+            "values": {
+                "name": "web",
+                "namespace": "shop",
+                "source": {"type": "image", "image": "quay.io/acme/web:1.4"},
+                "port": "8080",
+                "replicas": "2",
+            },
+        },
+        prompt_hint=(
+            "form_prefill — Produced by prepare_deploy_form(); do not hand-build it. The UI opens the form with "
+            "these values; the person reviews, dry-runs and submits. Say that nothing has been created yet."
+        ),
+    )
+)
+
+register_component(
+    ComponentKind(
         name="rollout_history",
         description="Revision timeline of a Deployment/StatefulSet/DaemonSet with image changes and rollback",
         category="visualization",
