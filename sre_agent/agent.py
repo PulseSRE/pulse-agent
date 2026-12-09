@@ -840,7 +840,7 @@ async def run_agent_streaming(
     # name, read back by the caller when it records the turn for learning.
     from .request_context import begin_turn
 
-    turn_signals = begin_turn()
+    turn_signals = begin_turn(messages)
 
     settings = get_settings()
     model = settings.agent.model

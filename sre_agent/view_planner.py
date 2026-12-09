@@ -17,8 +17,10 @@ def plan_dashboard(
     template: str = "",
 ) -> str:
     """Present a dashboard plan to the user for approval BEFORE building it.
-    Call this INSTEAD of create_dashboard. After user approves, then call the
-    data tools and create_dashboard.
+    Call this INSTEAD of create_dashboard, then end your reply with the plan.
+    create_dashboard will not save in the same turn as a plan; after the user
+    approves, call the data tools and create_dashboard. Skip planning when the
+    user says they do not need to check a plan, or when adding to an existing view.
 
     Args:
         title: Proposed dashboard title.
@@ -28,6 +30,12 @@ def plan_dashboard(
                Row 3 — Table: Pod Status (name, status, restarts, node, age)"
         template: Deprecated — layout is now automatic. Ignored if provided.
     """
+    from .request_context import current_turn
+
+    turn = current_turn()
+    if turn is not None:
+        turn.planned_dashboard = True
+
     plan_lines = [
         f"## Dashboard Plan: {title}",
         "",
@@ -51,5 +59,10 @@ def plan_dashboard(
 
     plan_lines.append("")
     plan_lines.append("Shall I build this? You can ask me to add/remove widgets or adjust the layout.")
+    plan_lines.append("")
+    plan_lines.append(
+        "(To the assistant: show this plan and end your reply. Do not build or save the dashboard "
+        "until the user answers; create_dashboard will not save in this turn.)"
+    )
 
     return "\n".join(plan_lines)

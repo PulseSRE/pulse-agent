@@ -36,7 +36,26 @@
                     "security"
                 ],
                 "should_use_tools": [
-                    "plan_dashboard",
+                    "plan_dashboard"
+                ],
+                "should_not_use_tools": [
+                    "create_dashboard"
+                ]
+            }
+        },
+        {
+            "prompt": "Looks good, build it.",
+            "recorded_responses": {
+                "plan_dashboard": "{\"title\": \"Production Security Posture\", \"rows\": [[\"Findings Summary\", \"Pod Security Violations\"], [\"RBAC Risks\", \"Security Trend\"]]}",
+                "namespace_summary": "{\"namespace\": \"production\", \"pods\": 12, \"deployments\": 6, \"services\": 4}",
+                "get_prometheus_query": "{\"kind\": \"chart\", \"chartType\": \"donut\", \"title\": \"Findings by Severity\", \"series\": [{\"label\": \"Critical\", \"data\": 2}, {\"label\": \"High\", \"data\": 3}, {\"label\": \"Medium\", \"data\": 2}, {\"label\": \"Low\", \"data\": 1}]}",
+                "create_dashboard": "{\"view_id\": \"sec-dash-001\", \"title\": \"Production Security Posture\", \"widgets\": 4}"
+            },
+            "expected": {
+                "should_mention": [
+                    "dashboard"
+                ],
+                "should_use_tools": [
                     "create_dashboard"
                 ]
             }
