@@ -73,7 +73,7 @@ def test_migration_045_creates_inbox_activity_and_is_idempotent():
     from sre_agent.db import get_database
     from sre_agent.db_migrations import MIGRATIONS, _migrate_045_inbox_activity
 
-    assert MIGRATIONS[-1] == (45, "inbox_activity", _migrate_045_inbox_activity)
+    assert (45, "inbox_activity", _migrate_045_inbox_activity) in MIGRATIONS
     _migrate_045_inbox_activity(get_database())
     _migrate_045_inbox_activity(get_database())
     row = get_database().fetchone("SELECT to_regclass('public.inbox_activity') AS t")

@@ -35,7 +35,15 @@ def _get_webhook_secret() -> str:
 
 
 async def _post(event: str, body: dict[str, Any]) -> None:
-    """Deliver one event. Never raises — a missed notification is not an outage."""
+    """Deliver one event to every configured channel. Never raises."""
+    from ..slack.notify import post_event as post_to_slack
+
+    await post_to_slack(event, body)
+    await _post_webhook(event, body)
+
+
+async def _post_webhook(event: str, body: dict[str, Any]) -> None:
+    """The generic JSON webhook. A missed notification is not an outage."""
     webhook_url = _get_webhook_url()
     if not webhook_url:
         return

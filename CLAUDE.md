@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Pulse Agent is the Python backend for Pulse SRE. The packaged version is defined in `pyproject.toml` (read it there; this file does not repeat it), Protocol v2, Python 3.11+. Read [current architecture](docs/ARCHITECTURE.md), [testing](TESTING.md), [security](SECURITY.md), and [release process](RELEASE.md). Dynamic tool/scanner/test counts and previous gate scores must be remeasured, not copied as health guarantees. PostgreSQL migrations currently end at 045. Deployment is owned by pulse-operator, not a local Helm chart.
+Pulse Agent is the Python backend for Pulse SRE. The packaged version is defined in `pyproject.toml` (read it there; this file does not repeat it), Protocol v2, Python 3.11+. Read [current architecture](docs/ARCHITECTURE.md), [testing](TESTING.md), [security](SECURITY.md), and [release process](RELEASE.md). Dynamic tool/scanner/test counts and previous gate scores must be remeasured, not copied as health guarantees. PostgreSQL migrations currently end at 046. Deployment is owned by pulse-operator, not a local Helm chart.
 
 Tests reset the public schema: use only a disposable `PULSE_AGENT_TEST_DATABASE_URL`. The user's kubeconfig, development database, and running cluster are not test fixtures.
 
@@ -146,7 +146,7 @@ Rules: validate inputs with `_validate_k8s_name()`/`_validate_k8s_namespace()`, 
 
 ### Configuration (`config.py`)
 - `PulseAgentSettings(BaseSettings)` — Pydantic v2 Settings with `PULSE_AGENT_` env prefix
-- 6 frozen sub-models: `AgentConfig`, `DatabaseConfig`, `MonitorConfig`, `RoutingConfig`, `ServerConfig`, `PrometheusConfig`
+- Frozen sub-models: `AgentConfig`, `DatabaseConfig`, `MonitorConfig`, `RoutingConfig`, `ServerConfig`, `PrometheusConfig`, `TemporalConfig`, `SlackConfig` (credentials are `SecretStr`)
 - Access: `get_settings().monitor.scan_interval` (nested). Flat env vars (`PULSE_AGENT_MODEL`) synced to nested via `model_post_init`
 - `.env` file support, type validation at startup. All config via settings instance, not raw `os.environ`
 
@@ -251,6 +251,7 @@ Deployment is owned by the [Pulse Operator](https://github.com/PulseSRE/pulse-op
 - `selector_learning.py` — ORCA selector weight learning from feedback signals (routing decisions, overrides, outcomes)
 - `synthesis.py` — parallel skill output merging with Sonnet-powered conflict detection and fallback concatenation
 - `trend_scanners.py` — 4 predictive scanners (memory pressure, disk pressure, HPA exhaustion, error rate acceleration) using Prometheus predict_linear()
+- `slack/` — Pulse in Slack ([docs/SLACK.md](docs/SLACK.md)), off unless `PULSE_AGENT_SLACK_ENABLED`. `notify.py` formats the monitor's webhook events for a Slack incoming webhook (cluster text escaped). `signin.py` + `auth_backends.py` (`OpenShiftOAuth` with PKCE and no refresh tokens, `ExternalOIDC` with the ID token as bearer and refresh) + `identity_store.py` (migration 046: link states stored as SHA-256, single use, 10 minutes, spent at callback; tokens AES-GCM sealed by `crypto.py`) + `auth_app.py` (the sign-in pages on their own port, `PULSE_AGENT_SLACK_AUTH_PORT`). `chat.py` answers DMs and listed channels' mentions read-only with the person's own token (checked with `SelfSubjectReview` each turn), one session per thread and person; `socket_mode.py` is the Socket Mode client; `service.py` starts both from the API lifespan and names missing settings. HTTP goes through `bearer_http.open_with_token`
 - `api/views.py` — view CRUD, sharing, version history, action execution (`POST /views/{id}/actions`), status transitions (`POST /views/{id}/status`), claim/unclaim (`POST/DELETE /views/{id}/claim`)
 - `api/view_events.py` — ViewEventBus pub/sub for real-time broadcast of view_claimed, view_action_executed, view_status_changed events
 - `api/metrics_rest.py` — operational metrics endpoints: fix success rate, response latency (percentile_cont), eval trend with sparkline
@@ -305,6 +306,8 @@ Repository agent definitions with hooks in `.claude/settings.json`:
 | `PULSE_AGENT_MAX_DAILY_REQUESTED_INVESTIGATIONS` | Daily allowance for investigations people start (`POST /inbox/{id}/investigate`), separate from the monitor's | `20` |
 | `PULSE_AGENT_MAX_DAILY_REQUESTED_INVESTIGATIONS_PER_USER` | Each person's share of that allowance (both counters in memory; a restart resets them) | `10` |
 | `PULSE_AGENT_MAX_CONCURRENT_INVESTIGATIONS` | Investigations running at once (monitor plans + inbox runs). Above 1, requested runs may not take the last slot; at 1 they share it | `3` |
+| `PULSE_AGENT_SLACK_ENABLED` | Turn on Pulse in Slack chat (docs/SLACK.md); the other `PULSE_AGENT_SLACK_*` settings are listed there | `false` |
+| `PULSE_AGENT_SLACK_WEBHOOK_URL` | Slack incoming webhook for monitor notifications (independent of chat) | empty |
 | `PULSE_AGENT_COST_BUDGET_USD` | Daily cost budget in USD (0=disabled) | `0` |
 | `PULSE_AGENT_COST_BUDGET_WARNING_PCT` | Cost budget warning threshold (%) | `80` |
 

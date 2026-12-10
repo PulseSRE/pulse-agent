@@ -184,7 +184,9 @@ def test_the_alert_path_does_not_disturb_the_category_path():
 # ── saying so when nothing can reach anyone ───────────────────────────────
 
 
-def _degraded_titles(webhook_url: str, open_episodes=0, proposals=0) -> list[str]:
+def _degraded_titles(webhook_url: str, open_episodes=0, proposals=0, slack_webhook_url: str = "") -> list[str]:
+    from pydantic import SecretStr
+
     from sre_agent.monitor import scanner_health
 
     repo = MagicMock()
@@ -198,6 +200,7 @@ def _degraded_titles(webhook_url: str, open_episodes=0, proposals=0) -> list[str
         patch.object(scanner_health, "investigation_failure_rate", return_value=(0, 0, "")),
     ):
         settings.return_value.server.webhook_url = webhook_url
+        settings.return_value.slack.webhook_url = SecretStr(slack_webhook_url)
         return [f["title"] for f in scanner_health.scan_degraded_capabilities()]
 
 
@@ -210,6 +213,10 @@ def test_it_says_so_when_what_it_found_cannot_reach_anyone():
     diagnosis sitting in a database and no channel configured to carry it."""
     assert _unreachable(_degraded_titles("", open_episodes=2))
     assert _unreachable(_degraded_titles("", proposals=1))
+
+
+def test_a_slack_webhook_counts_as_a_way_to_reach_someone():
+    assert not _unreachable(_degraded_titles("", open_episodes=2, slack_webhook_url="https://hooks.slack.test/x"))
 
 
 def test_a_quiet_cluster_is_not_nagged_about_configuration():

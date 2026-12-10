@@ -442,6 +442,13 @@ def _migrate_045_inbox_activity(db: Database) -> None:
     db.executescript(INBOX_ACTIVITY_SCHEMA)
 
 
+def _migrate_046_slack_identities(db: Database) -> None:
+    """Slack users signed in to OpenShift, and their pending sign-in links (docs/SLACK.md)."""
+    from .db_schema import SLACK_IDENTITY_SCHEMA
+
+    db.executescript(SLACK_IDENTITY_SCHEMA)
+
+
 def _migrate_040_monitor_noise(db: Database) -> None:
     """How often each finding has gone away on its own, kept across restarts."""
     from .db_schema import NOISE_MEMORY_SCHEMA
@@ -680,4 +687,5 @@ MIGRATIONS = [
     (43, "rbac_history", _migrate_043_rbac_history),
     (44, "rbac_ledger_verify", _migrate_044_rbac_ledger_verify),
     (45, "inbox_activity", _migrate_045_inbox_activity),
+    (46, "slack_identities", _migrate_046_slack_identities),
 ]
