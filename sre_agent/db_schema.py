@@ -871,3 +871,32 @@ CREATE TABLE IF NOT EXISTS inbox_activity (
 );
 CREATE INDEX IF NOT EXISTS idx_inbox_activity_item ON inbox_activity (item_id, at);
 """
+
+
+# Pulse in Slack (docs/SLACK.md). Tokens and PKCE verifiers are stored only
+# AES-GCM encrypted (sre_agent/slack/crypto.py); a link state only as its
+# SHA-256, so a database read gives no usable sign-in link.
+SLACK_IDENTITY_SCHEMA = """
+CREATE TABLE IF NOT EXISTS slack_identities (
+    team_id TEXT NOT NULL,
+    slack_user_id TEXT NOT NULL,
+    username TEXT NOT NULL,
+    auth_mode TEXT NOT NULL,
+    access_token BYTEA NOT NULL,
+    refresh_token BYTEA,
+    expires_at BIGINT NOT NULL DEFAULT 0,
+    linked_at BIGINT NOT NULL,
+    last_used_at BIGINT NOT NULL DEFAULT 0,
+    PRIMARY KEY (team_id, slack_user_id)
+);
+CREATE TABLE IF NOT EXISTS slack_link_states (
+    state_hash TEXT PRIMARY KEY,
+    team_id TEXT NOT NULL,
+    slack_user_id TEXT NOT NULL,
+    code_verifier BYTEA NOT NULL,
+    created_at BIGINT NOT NULL,
+    expires_at BIGINT NOT NULL,
+    used_at BIGINT
+);
+CREATE INDEX IF NOT EXISTS idx_slack_link_states_expiry ON slack_link_states (expires_at);
+"""
