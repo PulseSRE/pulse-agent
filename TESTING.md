@@ -714,10 +714,18 @@ by the `Select eval lane` step and printed at the top of the step summary:
 | Lane | Runs on | What runs |
 |------|---------|-----------|
 | fast | pull requests | lint, format, types, discipline, unit tests, version/docs checks, prompt reports, fixture reports, dry-run chat and investigation replays |
-| full | merge queue, tags, nightly, manual dispatch with `run_live_judge`, pull requests labelled `run-live-evals`, and a push to `main` with no passing merge-queue run for that commit | fast, plus live judged replay, live investigation replay and the SRE-Bench sim gate |
+| full | merge queue (unless the change cannot affect answers, below), tags, nightly, manual dispatch with `run_live_judge`, pull requests labelled `run-live-evals`, and a push to `main` with no passing merge-queue run for that commit | fast, plus live judged replay, live investigation replay and the SRE-Bench sim gate |
 
-`main` is protected by a merge queue, so every change passes the full lane on
-the exact commit that lands before it reaches `main`. The push to `main` that
+`main` is protected by a merge queue, so every change that can affect the
+agent's answers passes the full lane on the exact commit that lands before it
+reaches `main`. A queued change whose files are all on the no-behavior list in
+[scripts/eval_lane_paths.py](scripts/eval_lane_paths.py) takes the fast lane:
+markdown outside `sre_agent/`, `docs/`, `tests/`, `sre_agent/slack/`, container
+files and workflows other than `evals.yml`. That list is an allowlist, so any
+other path runs the live gates. Changes to `evals.yml`, `sre_agent/skills/`,
+`sre_agent/evals/` and markdown inside `sre_agent/` always do. If the path check
+itself fails, the gates run. The live gates spend the CI account's API credits,
+which ran out on 2026-12-14; the nightly run still covers `main` every weekday. The push to `main` that
 follows therefore takes the fast lane when the queue's eval run on that commit
 succeeded (looked up by SHA; the job has `actions: read`), instead of paying for
 the same live gates twice. A push that bypassed the queue still runs them. Pull requests no longer
