@@ -93,6 +93,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REF: ${{ github.ref }}
           SHA: ${{ github.sha }}
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
+          QUEUE_HEAD: ${{ github.event.merge_group.head_sha }}
         run: |
           case "$EVENT" in
             pull_request)      LIVE="$LIVE_LABEL"; WHY="pull request; label run-live-evals: $LIVE_LABEL" ;;
@@ -113,13 +115,29 @@ jobs:
               WHY="push to main; no passing merge-queue run for $SHA, so the live gates run here"
             fi
           fi
+          # In the merge queue, the live gates cost API credits on every merge
+          # (the CI account ran out on 2026-12-14). Skip them only when nothing
+          # that can change an answer changed: every file in the queued diff
+          # must be on this list. Anything else, including this workflow, the
+          # scripts the gates use and the eval fixtures under sre_agent/evals,
+          # runs the full lane. The nightly run still covers main every weekday.
+          if [ "$EVENT" = merge_group ] && [ -n "$QUEUE_BASE" ] && [ -n "$QUEUE_HEAD" ]; then
+            if CHANGED=$(git diff --name-only "$QUEUE_BASE" "$QUEUE_HEAD" 2>/dev/null) && [ -n "$CHANGED" ]; then
+              BEHAVIOR=$(printf '%s\n' "$CHANGED" | python3 scripts/eval_lane_paths.py) || BEHAVIOR="the path check failed"
+              if [ -z "$BEHAVIOR" ]; then
+                LIVE=false; WHY="merge queue; no change can affect the agent's answers"
+              else
+                WHY="merge queue; changes that can affect answers: $(printf '%s' "$BEHAVIOR" | head -3 | tr '\n' ' ')"
+              fi
+            fi
+          fi
           if [ "$LIVE" = "true" ]; then LANE=full; else LANE=fast; fi
           echo "live=$LIVE" >> "$GITHUB_OUTPUT"
           echo "lane=$LANE" >> "$GITHUB_OUTPUT"
           {
             echo "### Eval lane: $LANE ($WHY)"
             if [ "$LANE" = fast ]; then
-              echo "Live-model gates skipped. The merge queue runs them before merge; on a pull request, the \`run-live-evals\` label runs them here."
+              echo "Live-model gates skipped. The merge queue runs them before merge unless nothing that can change an answer changed (scripts/eval_lane_paths.py); on a pull request, the \`run-live-evals\` label runs them here."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
           echo "Eval lane: $LANE ($WHY)"
