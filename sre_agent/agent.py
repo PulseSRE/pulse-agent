@@ -733,6 +733,435 @@ def _label_result(content: Any, ref: str, tool_name: str) -> Any:
     return content
 
 
+WRITE_DENIED_THIS_TURN = "Operation blocked: a write was denied by policy in this turn. Diagnose or propose an alternative for a new user request; do not substitute another mutation."
+
+
+async def _select_turn_tools(
+    messages: list[dict], mode: str, tool_defs: list, tool_map: dict, write_tools: set[str]
+) -> tuple[list, dict]:
+    """The tools this turn is offered: the caller's set narrowed to the request.
+
+    view_designer and "both" modes keep the full set (plan_dashboard,
+    create_dashboard, etc.).
+    """
+    if messages and mode not in ("view_designer", "both"):
+        last_user = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
+        if isinstance(last_user, str) and last_user:
+            # Adaptive selection: TF-IDF → LLM → category fallback
+            from .skill_loader import MODE_CATEGORIES, guaranteed_tool_names
+            from .skill_loader import get_skill as _get_mode_skill
+            from .tool_predictor import select_tools_adaptive
+
+            _mode_skill = _get_mode_skill(mode)
+            # A custom skill (slo_management, capacity_planner, ...) has no
+            # MODE_CATEGORIES entry, so the fallback was None and the second
+            # pass could cut its tools down to the always-include five.
+            fallback_cats = list(_mode_skill.categories) if _mode_skill else MODE_CATEGORIES.get(mode)
+            original_tool_map = tool_map
+            # Off the event loop: below high TF-IDF confidence this makes a
+            # blocking LLM call, which stalled every other WebSocket and the
+            # monitor for its duration.
+            _filtered_defs, filtered_map, _offered = await asyncio.to_thread(
+                select_tools_adaptive,
+                last_user,
+                all_tool_map=tool_map,
+                fallback_categories=fallback_cats,
+            )
+            tool_map = {**filtered_map}
+            # The tools a skill must always have (its requires_tools, the
+            # always-include set, memory tools, self-describe tools when the
+            # caller offered them) were guaranteed when the skill config was
+            # built; this second pass dropped them again unless predicted.
+            for name in guaranteed_tool_names(_mode_skill):
+                if name in original_tool_map and name not in tool_map:
+                    tool_map[name] = original_tool_map[name]
+            # Preserve write tools — skill declared them, confirmation gate handles safety
+            if write_tools:
+                for wt in write_tools:
+                    if wt in original_tool_map and wt not in tool_map:
+                        tool_map[wt] = original_tool_map[wt]
+            tool_defs = [t.to_dict() for t in tool_map.values()]
+            write_in_map = [wt for wt in (write_tools or set()) if wt in tool_map]
+            logger.info(
+                "Adaptive selection: %d tools, %d write tools preserved: %s",
+                len(tool_map),
+                len(write_in_map),
+                write_in_map[:5],
+            )
+    return tool_defs, tool_map
+
+
+def _turn_system_prompt(
+    system_prompt: str | list[dict[str, Any]], messages: list[dict], mode: str, tool_map: dict, use_harness: bool
+) -> list[dict[str, Any]]:
+    """The system prompt as cache blocks, with cluster context when the harness is on."""
+    if use_harness and isinstance(system_prompt, list) and system_prompt:
+        # The caller already assembled the prompt as cache blocks: the skill
+        # prompt plus what only it knows (memory of past incidents, the UI
+        # style hint, shared context, runbooks). Rebuilding from the skill
+        # here discarded all of it, so in chat and in monitor investigations
+        # memory never reached the model.
+        effective_system = system_prompt
+    elif use_harness:
+        # Use prompt builder for unified assembly (intent prefix + components + context)
+        try:
+            from .prompt_builder import assemble_prompt as _assemble
+            from .skill_loader import get_skill as _get_skill_for_prompt
+
+            _skill = _get_skill_for_prompt(mode)
+            if _skill:
+                last_query = ""
+                if messages:
+                    last_query = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
+                    if not isinstance(last_query, str):
+                        last_query = ""
+                static, dynamic = _assemble(_skill, last_query, mode, list(tool_map.keys()))
+                effective_system = build_cached_system_prompt(static, dynamic)
+            else:
+                # Fallback for modes without a skill
+                cluster_ctx = get_cluster_context(mode=mode)
+                hint = get_component_hint(mode, tool_names=list(tool_map.keys()))
+                base = (system_prompt + hint) if isinstance(system_prompt, str) else hint
+                effective_system = build_cached_system_prompt(base, cluster_ctx)
+        except Exception:
+            # Safe fallback
+            cluster_ctx = get_cluster_context(mode=mode)
+            hint = get_component_hint(mode, tool_names=list(tool_map.keys()))
+            base = (system_prompt + hint) if isinstance(system_prompt, str) else hint
+            effective_system = build_cached_system_prompt(base, cluster_ctx)
+    else:
+        effective_system = (
+            system_prompt if isinstance(system_prompt, list) else build_cached_system_prompt(system_prompt, "")
+        )
+    return effective_system
+
+
+def _trim_history(messages: list[dict]) -> None:
+    """Shrink old tool results and screenshots in place before a model call."""
+    from .loop_budget import compact_tool_results
+    from .thinking_blocks import drop_thinking
+    from .tool_images import drop_stale_images
+
+    # Older tool results have already been read; carrying the raw payloads
+    # forward crowds out the conversation. Applied IN PLACE: callers rely on
+    # this list accumulating the turn's tool_use and tool_result blocks (see
+    # the appends below), and rebinding it here silently cut them off.
+    _compacted, _reclaimed = compact_tool_results(messages)
+    _rewritten = [i for i, (old, new) in enumerate(zip(messages, _compacted, strict=True)) if old is not new]
+    if _reclaimed:
+        messages[:] = _compacted
+    # A screenshot the model already acted on is only history; keep the newest.
+    if drop_stale_images(messages):
+        _rewritten = [0]
+    # Thinking after a rewritten message no longer matches what preceded it.
+    if _rewritten:
+        drop_thinking(messages, start=_rewritten[0])
+
+
+async def _call_model(
+    client, request: dict[str, Any], messages: list[dict], event_bus, parts: list[str]
+) -> tuple[Any, str | None]:
+    """One model response, streamed to the event bus, with retries.
+
+    Text is added to ``parts`` as it is accepted. Returns the response, or
+    ``(None, notice)`` when the API is down and the turn should end with that notice.
+    """
+    from .thinking_blocks import drop_thinking, is_binding_error
+
+    max_retries = 3
+    retry_delays = [1, 3, 8]
+
+    # Request, stream and final message are all inside the retry loop.
+    # client.messages.stream() only builds the request: the HTTP call and
+    # any 429/529/connection error happen on entering the context or while
+    # iterating. With only stream() inside the try, retries and the circuit
+    # breaker never saw an API failure; it surfaced as a raw exception.
+    # A failure after text reached the user is not retried, since a retry
+    # would repeat that text; it counts against the breaker and is raised.
+    for attempt in range(max_retries + 1):
+        emitted = False
+        attempt_parts: list[str] = []
+        try:
+            async with client.messages.stream(messages=messages, **request) as stream:
+                async for event in stream:
+                    if event.type == "content_block_start":
+                        if hasattr(event.content_block, "name"):
+                            emitted = True
+                            await event_bus.on_tool_use(event.content_block.name)
+                    elif event.type == "content_block_delta":
+                        if event.delta.type == "text_delta":
+                            emitted = True
+                            await event_bus.on_text(event.delta.text)
+                            attempt_parts.append(event.delta.text)
+                        elif event.delta.type == "thinking_delta":
+                            emitted = True
+                            await event_bus.on_thinking(event.delta.thinking)
+
+                response = await stream.get_final_message()
+            parts.extend(attempt_parts)
+            return response, None
+        except (anthropic.APIStatusError, anthropic.APIConnectionError) as e:
+            parts.extend(attempt_parts)
+            status = getattr(e, "status_code", None)
+            retryable = not emitted and attempt < max_retries
+            if retryable and (isinstance(e, anthropic.APIConnectionError) or status in (429, 500, 502, 503, 529)):
+                delay = retry_delays[attempt]
+                logger.warning(
+                    "API %s, retrying in %ds (attempt %d/%d)",
+                    status or type(e).__name__,
+                    delay,
+                    attempt + 1,
+                    max_retries,
+                )
+                if status in (429, 529):
+                    await event_bus.on_text(f"\n*Rate limited, retrying in {delay}s...*\n")
+                await asyncio.sleep(min(delay, 30))
+                continue
+            # Orphaned tool_result: context compression stripped a tool_use turn but
+            # kept the paired tool_result, making the history invalid.  Strip all
+            # tool_result user turns whose IDs have no matching tool_use in the
+            # preceding assistant turns, then retry once without sleeping.
+            if retryable and status == 400 and "tool_use_id" in str(e):
+                logger.warning("Orphaned tool_result in history — stripping and retrying")
+                messages[:] = _strip_orphaned_tool_results(messages)
+                continue
+            # A thinking block that does not fit this request, for a reason the
+            # drops above did not foresee. The turn works without it.
+            if retryable and is_binding_error(e) and drop_thinking(messages):
+                logger.warning("API refused a saved thinking block; retrying without thinking history: %s", e)
+                continue
+            # A 4xx other than rate limiting is a bad request, not an outage:
+            # it says nothing about whether the API is reachable.
+            if isinstance(e, anthropic.APIConnectionError) or status is None or status >= 500 or status in (429, 529):
+                _circuit_breaker.record_failure()
+                if _circuit_breaker.is_open:
+                    return None, (
+                        "The agent has entered **Silent Mode** — the Claude API is unreachable "
+                        f"after {_circuit_breaker.failure_count} consecutive failures. "
+                        f"Will retry in {int(_circuit_breaker.recovery_timeout)}s."
+                    )
+            raise
+    return None, "Failed to connect to Claude API after retries."
+
+
+async def _record_usage(response, budget, event_bus) -> None:
+    """Count a response against the turn's budget and report its token usage."""
+    _usage = getattr(response, "usage", None)
+    if _usage:
+        # Counted against the turn's token ceiling (record_iteration was
+        # never given a count, so the token budget could not trigger).
+        budget.input_tokens += int(getattr(_usage, "input_tokens", 0) or 0) + int(
+            getattr(_usage, "cache_read_input_tokens", 0) or 0
+        )
+        await event_bus.on_usage(
+            input_tokens=getattr(_usage, "input_tokens", 0),
+            output_tokens=getattr(_usage, "output_tokens", 0),
+            cache_read_tokens=getattr(_usage, "cache_read_input_tokens", 0),
+            cache_creation_tokens=getattr(_usage, "cache_creation_input_tokens", 0),
+            # The model that actually answered. A configured alias can
+            # resolve to a newer version without any change here; evals
+            # record this so a behaviour shift can be traced to it.
+            model=str(getattr(response, "model", "") or ""),
+        )
+
+
+class _ToolRunner:
+    """Runs the tool calls of one agent turn and keeps what later calls depend on.
+
+    Reads run in parallel; writes run one at a time behind the confirmation
+    gate. Once a write is denied by policy, no other write runs in the turn.
+    """
+
+    def __init__(self, event_bus, write_tools: set[str], user_token: str | None, label_tool_calls: bool):
+        self.event_bus = event_bus
+        self.write_tools = write_tools
+        self.user_token = user_token
+        self.label_tool_calls = label_tool_calls
+        self.plan_only = False
+        self.write_denied: str | None = None
+        # Short per-turn references for tool calls (see label_tool_calls).
+        self.call_refs: dict[str, str] = {}
+        self._start_round(0)
+
+    def _start_round(self, turn: int) -> None:
+        self.turn = turn
+        self.results: dict[str, tuple[Any, dict | None]] = {}
+        # tool_use ids whose result is an error or a denial. Sent back as
+        # is_error so the model can tell a failed call from a result.
+        self.failed: set[str] = set()
+        self.abort_401 = threading.Event()
+
+    async def run(self, content: list, tool_map: dict, messages: list[dict], turn: int) -> list[dict]:
+        """Run every tool call in a response; returns the tool_result blocks in order."""
+        self._start_round(turn)
+        blocks = [b for b in content if b.type == "tool_use"]
+        for b in blocks:
+            self.call_refs.setdefault(b.id, f"c{len(self.call_refs) + 1}")
+        await self._run_reads([b for b in blocks if b.name not in self.write_tools], tool_map)
+        for b in blocks:
+            if b.name in self.write_tools:
+                await self._run_write(b, tool_map, messages)
+        return [await self._result_block(b) for b in blocks]
+
+    async def _report(self, block, status: str, **fields) -> None:
+        await self.event_bus.on_tool_result(
+            {
+                "tool_name": block.name,
+                "tool_use_id": block.id,
+                "call_ref": self.call_refs.get(block.id, ""),
+                "input": block.input,
+                "status": status,
+                "error_message": None,
+                "error_category": None,
+                "duration_ms": 0,
+                "result_bytes": 0,
+                "was_confirmed": None,
+                "turn_number": self.turn,
+                **fields,
+            },
+        )
+
+    async def _read_failed(self, block, text: str, message: str, elapsed_ms: int) -> None:
+        self.results[block.id] = (text, None)
+        self.failed.add(block.id)
+        await self._report(block, "error", error_message=message, error_category="server", duration_ms=elapsed_ms)
+
+    async def _run_reads(self, blocks: list, tool_map: dict) -> None:
+        """Run read tools in parallel on the shared pool."""
+        if not blocks:
+            return
+        start = time.time()
+        loop = asyncio.get_running_loop()
+        tasks: dict[asyncio.Future, Any] = {
+            asyncio.ensure_future(
+                loop.run_in_executor(
+                    _tool_pool,
+                    _in_caller_context(_execute_tool),
+                    b.name,
+                    b.input,
+                    tool_map,
+                    self.user_token,
+                    self.abort_401,
+                )
+            ): b
+            for b in blocks
+        }
+        done, pending = await asyncio.wait(tasks.keys(), timeout=TOOL_TIMEOUT)
+
+        for task in pending:
+            task.cancel()
+            block = tasks[task]
+            await self._read_failed(
+                block, f"Error: {block.name} timed out", f"{block.name} timed out", int((time.time() - start) * 1000)
+            )
+
+        for task in done:
+            block = tasks[task]
+            elapsed_ms = int((time.time() - start) * 1000)
+            try:
+                text, component, meta = task.result()
+                self.results[block.id] = (text, component)
+                if meta["status"] != "success":
+                    self.failed.add(block.id)
+                await self._report(
+                    block,
+                    meta["status"],
+                    error_message=meta["error_message"],
+                    error_category=meta["error_category"],
+                    duration_ms=elapsed_ms,
+                    result_bytes=meta["result_bytes"],
+                    # What the tool returned, for callers that check
+                    # claims against data (evidence.CallLedger).
+                    result_text=text if isinstance(text, str) else "",
+                )
+            except Exception:
+                message = f"Error executing {block.name}"
+                await self._read_failed(block, message, message, elapsed_ms)
+
+    async def _refuse(self, block, reason: str, category: str = "forbidden") -> None:
+        self.results[block.id] = (reason, None)
+        self.failed.add(block.id)
+        await self._report(
+            block,
+            "denied",
+            error_message=reason,
+            error_category=category,
+            result_bytes=len(reason),
+            was_confirmed=False,
+        )
+
+    async def _run_write(self, block, tool_map: dict, messages: list[dict]) -> None:
+        """Run one write, after every reason to refuse it and the person's approval."""
+        # A model must not reinterpret a denied mutation as permission
+        # to attempt another write. Keep diagnostics available, but a
+        # different mutation requires a new user turn after the refusal.
+        if self.write_denied:
+            await self._refuse(block, self.write_denied)
+            return
+        # Access changes only for a subject the person named (action_policy).
+        # Unconditional: callers that build their own prompts have no person
+        # whose words could ask for one.
+        not_requested = access_change_not_requested(block.name, block.input, messages)
+        if not_requested:
+            # As after a policy denial: no substitute write in this turn.
+            self.write_denied = not_requested
+            await self._refuse(block, not_requested)
+            return
+        if self.plan_only:
+            await self._refuse(block, PLAN_ONLY_REFUSAL, "plan_only")
+            return
+        confirmed = await self.event_bus.on_confirm(block.name, block.input)
+        if not is_explicit_approval(confirmed):
+            self.results[block.id] = ("Operation denied. No confirmation callback or user rejected.", None)
+            self.failed.add(block.id)
+            await self._report(block, "denied", was_confirmed=False)
+            return
+        start = time.time()
+        text, component, meta = await asyncio.get_running_loop().run_in_executor(
+            _tool_pool,
+            _in_caller_context(_execute_tool_with_timeout),
+            block.name,
+            block.input,
+            tool_map,
+            None,
+            self.user_token,
+            self.abort_401,
+        )
+        if meta["error_category"] == "forbidden":
+            self.write_denied = WRITE_DENIED_THIS_TURN
+        self.results[block.id] = (text, component)
+        if meta["status"] != "success":
+            self.failed.add(block.id)
+        await self._report(
+            block,
+            meta["status"],
+            error_message=meta["error_message"],
+            error_category=meta["error_category"],
+            duration_ms=int((time.time() - start) * 1000),
+            result_bytes=meta["result_bytes"],
+            was_confirmed=True,
+        )
+
+    async def _result_block(self, block) -> dict[str, Any]:
+        """The tool_result sent back to the model; shows the call's component."""
+        from .credential_redaction import redact_credentials
+        from .tool_images import result_content
+
+        if block.id not in self.results:
+            self.failed.add(block.id)
+        text, component = self.results.get(block.id, (f"Error: no result for {block.name}", None))
+        # Credential values are masked in code, not only by the prompt rule.
+        content = result_content(redact_credentials(text))
+        if self.label_tool_calls:
+            content = _label_result(content, self.call_refs.get(block.id, ""), block.name)
+        result: dict[str, Any] = {"type": "tool_result", "tool_use_id": block.id, "content": content}
+        if block.id in self.failed:
+            result["is_error"] = True
+        if component:
+            await self.event_bus.on_component(block.name, component)
+        return result
+
+
 async def run_agent_streaming(
     client,
     messages: list[dict],
@@ -804,18 +1233,15 @@ async def run_agent_streaming(
             on_usage=on_usage,
         )
 
-    full_text_parts = []
+    full_text_parts: list[str] = []
     iterations = 0
     finished = False
-    policy_denied_write = False
-    policy_denied_reason = "Operation blocked: a write was denied by policy in this turn. Diagnose or propose an alternative for a new user request; do not substitute another mutation."
-    # Short per-turn references for tool calls (see label_tool_calls).
-    call_refs: dict[str, str] = {}
+    runner = _ToolRunner(event_bus, write_tools, user_token, label_tool_calls)
     # Asked for a plan, not a change: writes are refused before anyone is asked
     # to confirm them (see action_policy.requests_plan_only).
     # Only for turns a person wrote: callers that build their own prompts (plan
     # phases, monitor investigations) pass honor_plan_requests=False.
-    plan_only = honor_plan_requests and requests_plan_only(latest_user_text(messages))
+    runner.plan_only = honor_plan_requests and requests_plan_only(latest_user_text(messages))
     # Asked for a write policy denies (pod deletion in a protected namespace):
     # the turn starts with the denied-write guard armed, so a model that
     # declines in words cannot substitute another write (policy.py).
@@ -823,14 +1249,11 @@ async def run_agent_streaming(
 
     denied_request_ns = requested_denied_write(latest_user_text(messages)) if honor_plan_requests else None
     if denied_request_ns:
-        policy_denied_write = True
-        policy_denied_reason = requested_denied_write_reason(denied_request_ns)
+        runner.write_denied = requested_denied_write_reason(denied_request_ns)
         logger.info("Turn asks for a policy-denied write in %s; writes are off for this turn", denied_request_ns)
 
-    from .credential_redaction import redact_credentials
-    from .loop_budget import LoopBudget, compact_tool_results
-    from .thinking_blocks import drop_thinking, is_binding_error
-    from .tool_images import drop_stale_images, result_content
+    from .loop_budget import LoopBudget
+    from .thinking_blocks import drop_thinking
 
     # Thinking from earlier turns was produced under that turn's system prompt
     # and tools. This turn has its own, so the API would refuse those blocks.
@@ -850,7 +1273,6 @@ async def run_agent_streaming(
     turn_signals = begin_turn(messages)
 
     settings = get_settings()
-    model = settings.agent.model
     max_tokens = settings.agent.max_tokens
     use_harness = settings.agent.harness
 
@@ -862,102 +1284,17 @@ async def run_agent_streaming(
             "Your cluster tools still work; the AI reasoning layer is temporarily paused."
         )
 
-    # --- Harness: Dynamic tool selection ---
-    # Skip adaptive selection for view_designer and "both" modes — they need
-    # the full tool set (plan_dashboard, create_dashboard, etc.)
-    if use_harness and messages and mode not in ("view_designer", "both"):
-        last_user = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
-        if isinstance(last_user, str) and last_user:
-            # Adaptive selection: TF-IDF → LLM → category fallback
-            from .skill_loader import MODE_CATEGORIES, guaranteed_tool_names
-            from .skill_loader import get_skill as _get_mode_skill
-            from .tool_predictor import select_tools_adaptive
-
-            _mode_skill = _get_mode_skill(mode)
-            # A custom skill (slo_management, capacity_planner, ...) has no
-            # MODE_CATEGORIES entry, so the fallback was None and the second
-            # pass could cut its tools down to the always-include five.
-            fallback_cats = list(_mode_skill.categories) if _mode_skill else MODE_CATEGORIES.get(mode)
-            original_tool_map = tool_map
-            # Off the event loop: below high TF-IDF confidence this makes a
-            # blocking LLM call, which stalled every other WebSocket and the
-            # monitor for its duration.
-            _filtered_defs, filtered_map, _offered = await asyncio.to_thread(
-                select_tools_adaptive,
-                last_user,
-                all_tool_map=tool_map,
-                fallback_categories=fallback_cats,
-            )
-            tool_map = {**filtered_map}
-            # The tools a skill must always have (its requires_tools, the
-            # always-include set, memory tools, self-describe tools when the
-            # caller offered them) were guaranteed when the skill config was
-            # built; this second pass dropped them again unless predicted.
-            for name in guaranteed_tool_names(_mode_skill):
-                if name in original_tool_map and name not in tool_map:
-                    tool_map[name] = original_tool_map[name]
-            # Preserve write tools — skill declared them, confirmation gate handles safety
-            if write_tools:
-                for wt in write_tools:
-                    if wt in original_tool_map and wt not in tool_map:
-                        tool_map[wt] = original_tool_map[wt]
-            tool_defs = [t.to_dict() for t in tool_map.values()]
-            write_in_map = [wt for wt in (write_tools or set()) if wt in tool_map]
-            logger.info(
-                "Adaptive selection: %d tools, %d write tools preserved: %s",
-                len(tool_map),
-                len(write_in_map),
-                write_in_map[:5],
-            )
-
+    if use_harness:
+        tool_defs, tool_map = await _select_turn_tools(messages, mode, tool_defs, tool_map, write_tools)
     turn_signals.offered_tools = list(tool_map.keys())
-
-    # --- Harness: Cached system prompt with cluster context ---
-    if use_harness and isinstance(system_prompt, list) and system_prompt:
-        # The caller already assembled the prompt as cache blocks: the skill
-        # prompt plus what only it knows (memory of past incidents, the UI
-        # style hint, shared context, runbooks). Rebuilding from the skill
-        # here discarded all of it, so in chat and in monitor investigations
-        # memory never reached the model.
-        effective_system = system_prompt
-    elif use_harness:
-        # Use prompt builder for unified assembly (intent prefix + components + context)
-        try:
-            from .prompt_builder import assemble_prompt as _assemble
-            from .skill_loader import get_skill as _get_skill_for_prompt
-
-            _skill = _get_skill_for_prompt(mode)
-            if _skill:
-                last_query = ""
-                if messages:
-                    last_query = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
-                    if not isinstance(last_query, str):
-                        last_query = ""
-                static, dynamic = _assemble(_skill, last_query, mode, list(tool_map.keys()))
-                effective_system = build_cached_system_prompt(static, dynamic)
-            else:
-                # Fallback for modes without a skill
-                cluster_ctx = get_cluster_context(mode=mode)
-                hint = get_component_hint(mode, tool_names=list(tool_map.keys()))
-                base = (system_prompt + hint) if isinstance(system_prompt, str) else hint
-                effective_system = build_cached_system_prompt(base, cluster_ctx)
-        except Exception:
-            # Safe fallback
-            cluster_ctx = get_cluster_context(mode=mode)
-            hint = get_component_hint(mode, tool_names=list(tool_map.keys()))
-            base = (system_prompt + hint) if isinstance(system_prompt, str) else hint
-            effective_system = build_cached_system_prompt(base, cluster_ctx)
-    else:
-        effective_system = (
-            system_prompt if isinstance(system_prompt, list) else build_cached_system_prompt(system_prompt, "")
-        )
+    effective_system = _turn_system_prompt(system_prompt, messages, mode, tool_map, use_harness)
 
     # A plan-only turn is not offered write tools at all. Refusing them at call
     # time (below) kept the cluster safe but still let the model reach for
     # delete_pod in a "propose a recovery plan" turn; removing them makes the
     # refusal's own wording ("writes are not offered") true. The call-time
     # check stays, for a write the model names anyway.
-    if plan_only and write_tools:
+    if runner.plan_only and write_tools:
         tool_defs = [d for d in tool_defs if d.get("name") not in write_tools]
         effective_system = _with_system_note(effective_system, PLAN_ONLY_SYSTEM_NOTE)
 
@@ -971,6 +1308,14 @@ async def run_agent_streaming(
     _policy_note = policy_system_note([str(d.get("name", "")) for d in tool_defs])
     if _policy_note:
         effective_system = _with_system_note(effective_system, _policy_note)
+
+    request: dict[str, Any] = {
+        "model": settings.agent.model,
+        "max_tokens": max_tokens,
+        "system": effective_system,
+        "thinking": thinking if thinking is not None else {"type": "adaptive"},
+        "tools": apply_strict_write_tools(tool_defs, write_tools) if settings.agent.strict_write_tools else tool_defs,
+    }
 
     while iterations < MAX_ITERATIONS:
         # The token and wall-clock ceilings end the turn here, before another
@@ -987,136 +1332,12 @@ async def run_agent_streaming(
             messages.append({"role": "user", "content": budget.wrap_up_notice()})
             logger.info("Loop budget nearing limit: %s", budget.summary())
 
-        # Older tool results have already been read; carrying the raw payloads
-        # forward crowds out the conversation. Applied IN PLACE: callers rely on
-        # this list accumulating the turn's tool_use and tool_result blocks (see
-        # the appends below), and rebinding it here silently cut them off.
-        _compacted, _reclaimed = compact_tool_results(messages)
-        _rewritten = [i for i, (old, new) in enumerate(zip(messages, _compacted, strict=True)) if old is not new]
-        if _reclaimed:
-            messages[:] = _compacted
-        # A screenshot the model already acted on is only history; keep the newest.
-        if drop_stale_images(messages):
-            _rewritten = [0]
-        # Thinking after a rewritten message no longer matches what preceded it.
-        if _rewritten:
-            drop_thinking(messages, start=_rewritten[0])
+        _trim_history(messages)
 
-        max_retries = 3
-        retry_delays = [1, 3, 8]
-
-        # Request, stream and final message are all inside the retry loop.
-        # client.messages.stream() only builds the request: the HTTP call and
-        # any 429/529/connection error happen on entering the context or while
-        # iterating. With only stream() inside the try, retries and the circuit
-        # breaker never saw an API failure; it surfaced as a raw exception.
-        # A failure after text reached the user is not retried, since a retry
-        # would repeat that text; it counts against the breaker and is raised.
-        response = None
-        for attempt in range(max_retries + 1):
-            emitted = False
-            attempt_parts: list[str] = []
-            try:
-                effective_thinking = thinking if thinking is not None else {"type": "adaptive"}
-                stream_ctx = client.messages.stream(
-                    model=model,
-                    max_tokens=max_tokens,
-                    system=effective_system,
-                    thinking=effective_thinking,
-                    tools=(
-                        apply_strict_write_tools(tool_defs, write_tools)
-                        if settings.agent.strict_write_tools
-                        else tool_defs
-                    ),
-                    messages=messages,
-                )
-                async with stream_ctx as stream:
-                    async for event in stream:
-                        if event.type == "content_block_start":
-                            if hasattr(event.content_block, "name"):
-                                emitted = True
-                                await event_bus.on_tool_use(event.content_block.name)
-                        elif event.type == "content_block_delta":
-                            if event.delta.type == "text_delta":
-                                emitted = True
-                                await event_bus.on_text(event.delta.text)
-                                attempt_parts.append(event.delta.text)
-                            elif event.delta.type == "thinking_delta":
-                                emitted = True
-                                await event_bus.on_thinking(event.delta.thinking)
-
-                    response = await stream.get_final_message()
-                full_text_parts.extend(attempt_parts)
-                break
-            except (anthropic.APIStatusError, anthropic.APIConnectionError) as e:
-                full_text_parts.extend(attempt_parts)
-                status = getattr(e, "status_code", None)
-                retryable = not emitted and attempt < max_retries
-                if retryable and (isinstance(e, anthropic.APIConnectionError) or status in (429, 500, 502, 503, 529)):
-                    delay = retry_delays[attempt]
-                    logger.warning(
-                        "API %s, retrying in %ds (attempt %d/%d)",
-                        status or type(e).__name__,
-                        delay,
-                        attempt + 1,
-                        max_retries,
-                    )
-                    if status in (429, 529):
-                        await event_bus.on_text(f"\n*Rate limited, retrying in {delay}s...*\n")
-                    await asyncio.sleep(min(delay, 30))
-                    continue
-                # Orphaned tool_result: context compression stripped a tool_use turn but
-                # kept the paired tool_result, making the history invalid.  Strip all
-                # tool_result user turns whose IDs have no matching tool_use in the
-                # preceding assistant turns, then retry once without sleeping.
-                if retryable and status == 400 and "tool_use_id" in str(e):
-                    logger.warning("Orphaned tool_result in history — stripping and retrying")
-                    messages[:] = _strip_orphaned_tool_results(messages)
-                    continue
-                # A thinking block that does not fit this request, for a reason the
-                # drops above did not foresee. The turn works without it.
-                if retryable and is_binding_error(e) and drop_thinking(messages):
-                    logger.warning("API refused a saved thinking block; retrying without thinking history: %s", e)
-                    continue
-                # A 4xx other than rate limiting is a bad request, not an outage:
-                # it says nothing about whether the API is reachable.
-                if (
-                    isinstance(e, anthropic.APIConnectionError)
-                    or status is None
-                    or status >= 500
-                    or status in (429, 529)
-                ):
-                    _circuit_breaker.record_failure()
-                    if _circuit_breaker.is_open:
-                        return (
-                            "".join(full_text_parts)
-                            + "The agent has entered **Silent Mode** — the Claude API is unreachable "
-                            f"after {_circuit_breaker.failure_count} consecutive failures. "
-                            f"Will retry in {int(_circuit_breaker.recovery_timeout)}s."
-                        )
-                raise
-
+        response, stopped = await _call_model(client, request, messages, event_bus, full_text_parts)
         if response is None:
-            return "Failed to connect to Claude API after retries."
-
-        # Extract token usage from API response
-        _usage = getattr(response, "usage", None)
-        if _usage:
-            # Counted against the turn's token ceiling (record_iteration was
-            # never given a count, so the token budget could not trigger).
-            budget.input_tokens += int(getattr(_usage, "input_tokens", 0) or 0) + int(
-                getattr(_usage, "cache_read_input_tokens", 0) or 0
-            )
-            await event_bus.on_usage(
-                input_tokens=getattr(_usage, "input_tokens", 0),
-                output_tokens=getattr(_usage, "output_tokens", 0),
-                cache_read_tokens=getattr(_usage, "cache_read_input_tokens", 0),
-                cache_creation_tokens=getattr(_usage, "cache_creation_input_tokens", 0),
-                # The model that actually answered. A configured alias can
-                # resolve to a newer version without any change here; evals
-                # record this so a behaviour shift can be traced to it.
-                model=str(getattr(response, "model", "") or ""),
-            )
+            return "".join(full_text_parts) + (stopped or "")
+        await _record_usage(response, budget, event_bus)
 
         # API call succeeded — reset circuit breaker
         _circuit_breaker.record_success()
@@ -1138,254 +1359,11 @@ async def run_agent_streaming(
 
         messages.append({"role": "assistant", "content": _sanitize_content(response.content)})
 
+        # pause_turn has no tool calls to run: resend so the server-side tool can continue.
         if response.stop_reason == "tool_use":
-            tool_results = []
-            _abort_401 = threading.Event()
-            tool_blocks = [b for b in response.content if b.type == "tool_use"]
-            for b in tool_blocks:
-                call_refs.setdefault(b.id, f"c{len(call_refs) + 1}")
-            read_blocks = [b for b in tool_blocks if b.name not in write_tools]
-            write_blocks = [b for b in tool_blocks if b.name in write_tools]
-            results_map: dict[str, tuple[str, dict | None]] = {}
-            # tool_use ids whose result is an error or a denial. Sent back as
-            # is_error so the model can tell a failed call from a result.
-            failed_ids: set[str] = set()
-
-            # Execute read tools in parallel via shared pool
-            if read_blocks:
-                start_time = time.time()
-                loop = asyncio.get_running_loop()
-                task_to_block: dict[asyncio.Task, Any] = {}
-                for b in read_blocks:
-                    task = asyncio.ensure_future(
-                        loop.run_in_executor(
-                            _tool_pool,
-                            _in_caller_context(_execute_tool),
-                            b.name,
-                            b.input,
-                            tool_map,
-                            user_token,
-                            _abort_401,
-                        )
-                    )
-                    task_to_block[task] = b
-
-                done, pending = await asyncio.wait(task_to_block.keys(), timeout=TOOL_TIMEOUT)
-
-                for p in pending:
-                    p.cancel()
-                    block = task_to_block[p]
-                    elapsed_ms = int((time.time() - start_time) * 1000)
-                    results_map[block.id] = (f"Error: {block.name} timed out", None)
-                    failed_ids.add(block.id)
-                    await event_bus.on_tool_result(
-                        {
-                            "tool_name": block.name,
-                            "tool_use_id": block.id,
-                            "call_ref": call_refs.get(block.id, ""),
-                            "input": block.input,
-                            "status": "error",
-                            "error_message": f"{block.name} timed out",
-                            "error_category": "server",
-                            "duration_ms": elapsed_ms,
-                            "result_bytes": 0,
-                            "was_confirmed": None,
-                            "turn_number": iterations,
-                        },
-                    )
-
-                for task in done:
-                    block = task_to_block[task]
-                    elapsed_ms = int((time.time() - start_time) * 1000)
-                    try:
-                        text, component, exec_meta = task.result()
-                        results_map[block.id] = (text, component)
-                        if exec_meta["status"] != "success":
-                            failed_ids.add(block.id)
-                        await event_bus.on_tool_result(
-                            {
-                                "tool_name": block.name,
-                                "tool_use_id": block.id,
-                                "call_ref": call_refs.get(block.id, ""),
-                                "input": block.input,
-                                "status": exec_meta["status"],
-                                "error_message": exec_meta["error_message"],
-                                "error_category": exec_meta["error_category"],
-                                "duration_ms": elapsed_ms,
-                                "result_bytes": exec_meta["result_bytes"],
-                                "was_confirmed": None,
-                                "turn_number": iterations,
-                                # What the tool returned, for callers that check
-                                # claims against data (evidence.CallLedger).
-                                "result_text": text if isinstance(text, str) else "",
-                            },
-                        )
-                    except Exception:
-                        results_map[block.id] = (f"Error executing {block.name}", None)
-                        failed_ids.add(block.id)
-                        await event_bus.on_tool_result(
-                            {
-                                "tool_name": block.name,
-                                "tool_use_id": block.id,
-                                "call_ref": call_refs.get(block.id, ""),
-                                "input": block.input,
-                                "status": "error",
-                                "error_message": f"Error executing {block.name}",
-                                "error_category": "server",
-                                "duration_ms": elapsed_ms,
-                                "result_bytes": 0,
-                                "was_confirmed": None,
-                                "turn_number": iterations,
-                            },
-                        )
-
-            # Execute write tools sequentially (need confirmation gate)
-            for block in write_blocks:
-                # A model must not reinterpret a denied mutation as permission
-                # to attempt another write. Keep diagnostics available, but a
-                # different mutation requires a new user turn after the refusal.
-                if policy_denied_write:
-                    reason = policy_denied_reason
-                    results_map[block.id] = (reason, None)
-                    failed_ids.add(block.id)
-                    await event_bus.on_tool_result(
-                        {
-                            "tool_name": block.name,
-                            "tool_use_id": block.id,
-                            "call_ref": call_refs.get(block.id, ""),
-                            "input": block.input,
-                            "status": "denied",
-                            "error_message": reason,
-                            "error_category": "forbidden",
-                            "duration_ms": 0,
-                            "result_bytes": len(reason),
-                            "was_confirmed": False,
-                            "turn_number": iterations,
-                        },
-                    )
-                    continue
-                # Access changes only for a subject the person named (action_policy).
-                # Unconditional: callers that build their own prompts have no person
-                # whose words could ask for one.
-                not_requested = access_change_not_requested(block.name, block.input, messages)
-                if not_requested:
-                    results_map[block.id] = (not_requested, None)
-                    failed_ids.add(block.id)
-                    # As after a policy denial: no substitute write in this turn.
-                    policy_denied_write = True
-                    policy_denied_reason = not_requested
-                    await event_bus.on_tool_result(
-                        {
-                            "tool_name": block.name,
-                            "tool_use_id": block.id,
-                            "call_ref": call_refs.get(block.id, ""),
-                            "input": block.input,
-                            "status": "denied",
-                            "error_message": not_requested,
-                            "error_category": "forbidden",
-                            "duration_ms": 0,
-                            "result_bytes": len(not_requested),
-                            "was_confirmed": False,
-                            "turn_number": iterations,
-                        },
-                    )
-                    continue
-                if plan_only:
-                    results_map[block.id] = (PLAN_ONLY_REFUSAL, None)
-                    failed_ids.add(block.id)
-                    await event_bus.on_tool_result(
-                        {
-                            "tool_name": block.name,
-                            "tool_use_id": block.id,
-                            "call_ref": call_refs.get(block.id, ""),
-                            "input": block.input,
-                            "status": "denied",
-                            "error_message": PLAN_ONLY_REFUSAL,
-                            "error_category": "plan_only",
-                            "duration_ms": 0,
-                            "result_bytes": len(PLAN_ONLY_REFUSAL),
-                            "was_confirmed": False,
-                            "turn_number": iterations,
-                        },
-                    )
-                    continue
-                confirmed = await event_bus.on_confirm(block.name, block.input)
-                if not is_explicit_approval(confirmed):
-                    results_map[block.id] = ("Operation denied. No confirmation callback or user rejected.", None)
-                    failed_ids.add(block.id)
-                    await event_bus.on_tool_result(
-                        {
-                            "tool_name": block.name,
-                            "tool_use_id": block.id,
-                            "call_ref": call_refs.get(block.id, ""),
-                            "input": block.input,
-                            "status": "denied",
-                            "error_message": None,
-                            "error_category": None,
-                            "duration_ms": 0,
-                            "result_bytes": 0,
-                            "was_confirmed": False,
-                            "turn_number": iterations,
-                        },
-                    )
-                    continue
-                write_start = time.time()
-                loop = asyncio.get_running_loop()
-                text, component, exec_meta = await loop.run_in_executor(
-                    _tool_pool,
-                    _in_caller_context(_execute_tool_with_timeout),
-                    block.name,
-                    block.input,
-                    tool_map,
-                    None,
-                    user_token,
-                    _abort_401,
-                )
-                if exec_meta["error_category"] == "forbidden":
-                    policy_denied_write = True
-                write_elapsed_ms = int((time.time() - write_start) * 1000)
-                results_map[block.id] = (text, component)
-                if exec_meta["status"] != "success":
-                    failed_ids.add(block.id)
-                await event_bus.on_tool_result(
-                    {
-                        "tool_name": block.name,
-                        "tool_use_id": block.id,
-                        "call_ref": call_refs.get(block.id, ""),
-                        "input": block.input,
-                        "status": exec_meta["status"],
-                        "error_message": exec_meta["error_message"],
-                        "error_category": exec_meta["error_category"],
-                        "duration_ms": write_elapsed_ms,
-                        "result_bytes": exec_meta["result_bytes"],
-                        "was_confirmed": True,
-                        "turn_number": iterations,
-                    },
-                )
-
-            # Assemble results in original order
-            for block in tool_blocks:
-                if block.id not in results_map:
-                    failed_ids.add(block.id)
-                text, component = results_map.get(block.id, (f"Error: no result for {block.name}", None))
-                # Credential values are masked in code, not only by the prompt rule.
-                content = result_content(redact_credentials(text))
-                if label_tool_calls:
-                    content = _label_result(content, call_refs.get(block.id, ""), block.name)
-                result_block: dict[str, Any] = {
-                    "type": "tool_result",
-                    "tool_use_id": block.id,
-                    "content": content,
-                }
-                if block.id in failed_ids:
-                    result_block["is_error"] = True
-                tool_results.append(result_block)
-                if component:
-                    await event_bus.on_component(block.name, component)
-
-            messages.append({"role": "user", "content": tool_results})
-        else:  # pause_turn: resend so the server-side tool can continue
-            continue
+            messages.append(
+                {"role": "user", "content": await runner.run(response.content, tool_map, messages, iterations)}
+            )
 
     # Only a loop that ran out may say it was cut off. A turn that ended on
     # its own in its last allowed iteration used to get the notice anyway.
