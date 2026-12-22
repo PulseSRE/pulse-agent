@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import os
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 logger = logging.getLogger("pulse_agent")
@@ -181,6 +181,37 @@ class TemporalConfig(BaseModel):
     approval_timeout: int = 86400
 
 
+class SlackConfig(BaseModel):
+    """Pulse in Slack (docs/SLACK.md). Chat is off unless ``enabled``.
+
+    Credentials are ``SecretStr`` so a settings dump or a log of this model
+    never prints them.
+    """
+
+    model_config = ConfigDict(frozen=True)
+    enabled: bool = False
+    bot_token: SecretStr = SecretStr("")
+    app_token: SecretStr = SecretStr("")
+    # Channel IDs that may be answered (on a mention). Empty: direct messages only.
+    allowed_channels: str = ""
+    # Incoming webhook for monitor notifications; independent of ``enabled``.
+    webhook_url: SecretStr = SecretStr("")
+    pulse_url: str = ""
+    auth_url: str = ""
+    auth_port: int = 8081
+    auth_mode: str = "oauth"  # "oauth" (built-in OAuth server) or "oidc" (external OIDC)
+    client_id: str = ""
+    client_secret: SecretStr = SecretStr("")
+    oidc_issuer: str = ""
+    token_key: SecretStr = SecretStr("")
+    # CA bundle for the login endpoints (the OAuth server's Route or the
+    # identity provider), when the system trust store does not cover them.
+    ca_bundle: str = ""
+
+    def allowed_channel_ids(self) -> frozenset[str]:
+        return frozenset(c.strip() for c in self.allowed_channels.split(",") if c.strip())
+
+
 # --- Main settings class ---
 
 
@@ -200,6 +231,7 @@ class PulseAgentSettings(BaseSettings):
     server: ServerConfig = ServerConfig()
     prometheus: PrometheusConfig = PrometheusConfig()
     temporal: TemporalConfig = TemporalConfig()
+    slack: SlackConfig = SlackConfig()
 
     # --- Flat fields (env-var backed, synced to nested in model_post_init) ---
 
@@ -294,6 +326,22 @@ class PulseAgentSettings(BaseSettings):
     trusted_registries: str = (
         "registry.redhat.io,registry.access.redhat.com,quay.io,image-registry.openshift-image-registry.svc"
     )
+
+    # Slack (docs/SLACK.md)
+    slack_enabled: bool = False
+    slack_bot_token: SecretStr = SecretStr("")
+    slack_app_token: SecretStr = SecretStr("")
+    slack_allowed_channels: str = ""
+    slack_webhook_url: SecretStr = SecretStr("")
+    slack_pulse_url: str = ""
+    slack_auth_url: str = ""
+    slack_auth_port: int = 8081
+    slack_auth_mode: str = "oauth"
+    slack_client_id: str = ""
+    slack_client_secret: SecretStr = SecretStr("")
+    slack_oidc_issuer: str = ""
+    slack_token_key: SecretStr = SecretStr("")
+    slack_ca_bundle: str = ""
 
     # Cost budget
     cost_budget_usd: float = 0.0
@@ -403,6 +451,22 @@ class PulseAgentSettings(BaseSettings):
             task_queue=self.temporal_task_queue,
             approval_timeout=self.temporal_approval_timeout,
         )
+        self.slack = SlackConfig(
+            enabled=self.slack_enabled,
+            bot_token=self.slack_bot_token,
+            app_token=self.slack_app_token,
+            allowed_channels=self.slack_allowed_channels,
+            webhook_url=self.slack_webhook_url,
+            pulse_url=self.slack_pulse_url,
+            auth_url=self.slack_auth_url,
+            auth_port=self.slack_auth_port,
+            auth_mode=self.slack_auth_mode,
+            client_id=self.slack_client_id,
+            client_secret=self.slack_client_secret,
+            oidc_issuer=self.slack_oidc_issuer,
+            token_key=self.slack_token_key,
+            ca_bundle=self.slack_ca_bundle,
+        )
 
     def get_trusted_registries(self) -> list[str]:
         return [s.strip() for s in self.trusted_registries.split(",") if s.strip()]
@@ -422,6 +486,13 @@ class PulseAgentSettings(BaseSettings):
     def cb_timeout_positive(cls, v: float) -> float:
         if v <= 0:
             raise ValueError("cb_timeout must be > 0")
+        return v
+
+    @field_validator("slack_auth_mode")
+    @classmethod
+    def slack_auth_mode_known(cls, v: str) -> str:
+        if v not in ("oauth", "oidc"):
+            raise ValueError("slack_auth_mode must be 'oauth' or 'oidc'")
         return v
 
     @field_validator("tool_timeout")

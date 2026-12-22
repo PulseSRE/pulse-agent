@@ -21,6 +21,16 @@ Returns 401 on invalid token, 503 if `PULSE_AGENT_WS_TOKEN` is not configured.
 ### Nonce-Based Confirmation Replay Prevention
 Every `confirm_request` event includes a JIT nonce (generated via `secrets.token_urlsafe(16)`). The client must echo the nonce back in `confirm_response`. Mismatched nonces are rejected and the operation is denied. Stale pending confirmations are cleaned up after 120 seconds.
 
+### Slack sign-in
+Pulse in Slack ([SLACK.md](docs/SLACK.md)) answers with each person's own OpenShift token, never the service account's. Chat refuses to start while token forwarding is off.
+- **Sign-in.** People sign in once from a private, single-use link. The link's state is stored only as a SHA-256 hash, is bound to one Slack user, expires after 10 minutes and is spent at the callback, never at the unfurlable start page. The flow is the authorization code grant with PKCE (S256).
+- **Who someone is.** The username is whatever the cluster's `SelfSubjectReview` says.
+- **Token storage.** Tokens and PKCE verifiers are stored AES-256-GCM encrypted with a key from a Secret (`PULSE_AGENT_SLACK_TOKEN_KEY`). The associated data binds each ciphertext to its own Slack user and field. Tokens are never logged or shown.
+- **The sign-in pages are isolated.** They are a separate app on a separate port with only `start`, `callback` and `healthz`, and send `no-store`, `X-Frame-Options: DENY` and a CSP.
+- **Answers are read-only.** Write tools, Pulse record writers and handoffs are not offered, and any confirmation is refused.
+- **Who sees answers.** Direct messages by default. A channel is answered only on a mention and only if an admin lists it.
+- **Expired tokens.** A token the cluster rejects is deleted and the person is asked to sign in again.
+
 ## Authorization
 
 ### Identity and Kubernetes credentials

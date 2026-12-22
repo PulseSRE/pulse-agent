@@ -29,6 +29,10 @@ dependencies = [
     # Ships manylinux_2_28 wheels for cp312 on x86_64 and aarch64, so the UBI9
     # image build needs no compiler.
     "google-re2>=1.1.20240702,<2",
+    # AES-GCM for the OpenShift tokens Pulse keeps for Slack users
+    # (sre_agent/slack/crypto.py). Already installed through google-auth;
+    # declared because Pulse now depends on it directly.
+    "cryptography>=42.0.0",
 ]
 
 [project.optional-dependencies]

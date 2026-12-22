@@ -4,6 +4,11 @@ All notable changes to Pulse Agent are documented in this file.
 
 ## Unreleased
 
+- **Pulse in Slack.** People can ask Pulse about the cluster from Slack, and it answers with their own OpenShift permissions ([docs/SLACK.md](docs/SLACK.md)).
+  - **Sign-in.** People sign in once from a private, single-use link. Two back ends: the built-in OAuth server (an `OAuthClient`, PKCE; no refresh tokens, so people sign in again when a token expires) and external OIDC (the ID token goes to the API server and is refreshed). Who someone is comes from `SelfSubjectReview`. Tokens are stored AES-256-GCM encrypted (migration 047).
+  - **Chat.** Over Socket Mode, so no public endpoint for Slack events. Read-only: no write tools are offered. Direct messages by default; channels only when listed and mentioned. One thread per person, replies in Slack formatting, an Open Pulse link when the answer had tables or charts, `sign in`, `sign out`, `whoami` and `help` commands, one question at a time and a per-person rate limit. Conversations are saved to chat history under the OpenShift user with mode `slack`.
+  - **Notifications.** The monitor's events (episode opened, fix proposed, critical finding) also go to a Slack incoming webhook (`PULSE_AGENT_SLACK_WEBHOOK_URL`), with cluster text escaped so it cannot mention or link.
+  - **Off by default** (`PULSE_AGENT_SLACK_ENABLED`). Startup names any missing setting. The operator wiring (Secret references, a second `OAuthClient`, a Route for the sign-in port) follows in pulse-operator.
 - **The inbox total counts past the first page.** `GET /inbox` reported the size of the page (at most 200) as the total. It now counts every matching item and says when more follow (`truncated`).
 - **The resource graph is swapped in whole.** A refresh emptied the graph before refilling it, so the map and blast radius could be read half filled, and a refresh that failed left nothing. Topology's risk and recent-change lookups no longer block the event loop.
 - **A two-skill answer that fails late falls back cleanly.** The single-skill retry could be sent a history that ended with the failed reply.

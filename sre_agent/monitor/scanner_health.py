@@ -431,7 +431,8 @@ def _undelivered_count() -> int:
     """
     from ..config import get_settings
 
-    if get_settings().server.webhook_url:
+    settings = get_settings()
+    if settings.server.webhook_url or settings.slack.webhook_url.get_secret_value():
         return 0
 
     from ..repositories import get_monitor_repo

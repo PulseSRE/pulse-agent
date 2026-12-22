@@ -259,8 +259,21 @@ async def lifespan(app: FastAPI):
     except Exception:
         logger.exception("Monitor scan loop failed to start — the cluster is not being scanned")
 
+    # Pulse in Slack (docs/SLACK.md): off unless PULSE_AGENT_SLACK_ENABLED.
+    slack_tasks: list[asyncio.Task] = []
+    try:
+        from ..slack import service as slack_service
+
+        slack_tasks = slack_service.start()
+    except Exception:
+        logger.exception("Slack chat failed to start")
+
     yield
 
+    if slack_tasks:
+        from ..slack import service as slack_service
+
+        await slack_service.stop(slack_tasks)
     watchdog_task.cancel()
     if monitor_task is not None and not monitor_task.done():
         monitor_task.cancel()
