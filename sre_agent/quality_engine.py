@@ -10,7 +10,9 @@ from __future__ import annotations
 import logging
 import re
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Any
 
 from .decorators import beta_tool
 
@@ -535,185 +537,228 @@ def _validate_component(comp: dict, result: QualityResult) -> None:
     if title and title_required:
         _check_generic_title(str(title), kind, result)
 
-    if kind == "chart":
-        if not comp.get("series") and not comp.get("query"):
-            result.errors.append(f"Chart '{title}' must have 'series' (list) or 'query' (string).")
+    check = _KIND_CHECKS.get(kind)
+    if check:
+        check(comp, title, result)
 
-    elif kind == "metric_card":
-        if not comp.get("value") and not comp.get("query"):
-            result.errors.append(f"Metric card '{title}' must have 'value' (string) or 'query' (string).")
 
-    elif kind == "data_table":
-        if not comp.get("columns"):
-            result.errors.append(f"Data table '{title}' must have 'columns' (list).")
-        if "rows" not in comp and not comp.get("datasources"):
-            result.errors.append(f"Data table '{title}' must have 'rows' (list) or 'datasources' (list).")
-        if comp.get("datasources"):
-            for ds in comp["datasources"]:
-                if not ds.get("id"):
-                    result.errors.append(f"Data table '{title}': datasource missing 'id'.")
-                if not ds.get("type"):
-                    result.errors.append(f"Data table '{title}': datasource missing 'type'.")
-                ds_type = ds.get("type")
-                if ds_type == "k8s" and not ds.get("resource"):
-                    result.errors.append(f"Data table '{title}': K8s datasource missing 'resource'.")
-                elif ds_type == "promql" and not ds.get("query"):
-                    result.errors.append(f"Data table '{title}': PromQL datasource missing 'query'.")
-                elif ds_type == "logs" and not ds.get("namespace"):
-                    result.errors.append(f"Data table '{title}': Logs datasource missing 'namespace'.")
+def _check_chart(comp: dict, title: Any, result: QualityResult) -> None:
+    if not comp.get("series") and not comp.get("query"):
+        result.errors.append(f"Chart '{title}' must have 'series' (list) or 'query' (string).")
 
-    elif kind == "grid":
-        items = comp.get("items")
-        if items:
-            for item in items:
-                _validate_component(item, result)
 
-    elif kind == "bar_list":
-        items = comp.get("items")
-        if not items:
-            result.errors.append("bar_list must have at least 1 item.")
-        else:
-            for item in items:
-                if not item.get("label"):
-                    result.errors.append("bar_list item missing 'label'.")
-                if "value" not in item:
-                    result.errors.append("bar_list item missing 'value'.")
+def _check_metric_card(comp: dict, title: Any, result: QualityResult) -> None:
+    if not comp.get("value") and not comp.get("query"):
+        result.errors.append(f"Metric card '{title}' must have 'value' (string) or 'query' (string).")
 
-    elif kind == "progress_list":
-        items = comp.get("items")
-        if not items:
-            result.errors.append("progress_list must have at least 1 item.")
-        else:
-            for item in items:
-                if not item.get("label"):
-                    result.errors.append("progress_list item missing 'label'.")
-                if "value" not in item:
-                    result.errors.append("progress_list item missing 'value'.")
-                max_val = item.get("max", 0)
-                if max_val <= 0:
-                    result.errors.append(f"progress_list item '{item.get('label', '?')}' must have 'max' > 0.")
 
-    elif kind == "stat_card":
-        if not comp.get("value") and not comp.get("query"):
-            result.errors.append(f"Stat card '{title or 'untitled'}' must have 'value' or 'query'.")
+def _check_data_table(comp: dict, title: Any, result: QualityResult) -> None:
+    if not comp.get("columns"):
+        result.errors.append(f"Data table '{title}' must have 'columns' (list).")
+    if "rows" not in comp and not comp.get("datasources"):
+        result.errors.append(f"Data table '{title}' must have 'rows' (list) or 'datasources' (list).")
+    if comp.get("datasources"):
+        for ds in comp["datasources"]:
+            if not ds.get("id"):
+                result.errors.append(f"Data table '{title}': datasource missing 'id'.")
+            if not ds.get("type"):
+                result.errors.append(f"Data table '{title}': datasource missing 'type'.")
+            ds_type = ds.get("type")
+            if ds_type == "k8s" and not ds.get("resource"):
+                result.errors.append(f"Data table '{title}': K8s datasource missing 'resource'.")
+            elif ds_type == "promql" and not ds.get("query"):
+                result.errors.append(f"Data table '{title}': PromQL datasource missing 'query'.")
+            elif ds_type == "logs" and not ds.get("namespace"):
+                result.errors.append(f"Data table '{title}': Logs datasource missing 'namespace'.")
 
-    elif kind == "upgrade_graph":
-        current = comp.get("current")
-        if not isinstance(current, dict) or not current.get("version"):
-            result.errors.append("upgrade_graph must have 'current' with a 'version'.")
-        nodes = comp.get("nodes")
-        if not isinstance(nodes, list):
-            result.errors.append("upgrade_graph must have 'nodes' (list; empty when the cluster is up to date).")
-        else:
-            for node in nodes:
-                if not isinstance(node, dict) or not node.get("version"):
-                    result.errors.append("upgrade_graph node must have 'version'.")
-                elif node.get("state", "recommended") not in ("recommended", "conditional", "blocked"):
-                    result.errors.append(
-                        f"upgrade_graph node state must be recommended|conditional|blocked, got '{node.get('state')}'."
-                    )
 
-    elif kind == "rollout_history":
-        workload = comp.get("workload")
-        if not isinstance(workload, dict) or not all(workload.get(k) for k in ("kind", "namespace", "name")):
-            result.errors.append("rollout_history must have 'workload' with kind, namespace and name.")
-        revisions = comp.get("revisions")
-        if not isinstance(revisions, list) or not revisions:
-            result.errors.append("rollout_history must have at least one revision.")
-        elif any(not isinstance(r, dict) or not isinstance(r.get("revision"), int) for r in revisions):
-            result.errors.append("rollout_history revisions must each have an integer 'revision'.")
+def _check_grid(comp: dict, _title: Any, result: QualityResult) -> None:
+    items = comp.get("items")
+    if items:
+        for item in items:
+            _validate_component(item, result)
 
-    elif kind == "timeline":
-        lanes = comp.get("lanes")
-        if not lanes:
-            result.errors.append("timeline must have at least 1 lane.")
-        else:
-            for lane in lanes:
-                if not lane.get("label"):
-                    result.errors.append("timeline lane missing 'label'.")
-                if not lane.get("events"):
-                    result.errors.append(f"timeline lane '{lane.get('label', '?')}' must have at least 1 event.")
 
-    elif kind == "status_list":
-        items = comp.get("items", [])
-        if items and len(items) >= 3:
-            labels = [i.get("label", "") or i.get("name", "") for i in items]
-            statuses = [i.get("status", "") for i in items]
-            if len(set(labels)) == 1 or (not any(labels) and len(set(statuses)) == 1):
-                result.warnings.append(
-                    f"status_list '{title or 'untitled'}' has identical items — consider data_table instead."
+def _check_bar_list(comp: dict, _title: Any, result: QualityResult) -> None:
+    items = comp.get("items")
+    if not items:
+        result.errors.append("bar_list must have at least 1 item.")
+    else:
+        for item in items:
+            if not item.get("label"):
+                result.errors.append("bar_list item missing 'label'.")
+            if "value" not in item:
+                result.errors.append("bar_list item missing 'value'.")
+
+
+def _check_progress_list(comp: dict, _title: Any, result: QualityResult) -> None:
+    items = comp.get("items")
+    if not items:
+        result.errors.append("progress_list must have at least 1 item.")
+    else:
+        for item in items:
+            if not item.get("label"):
+                result.errors.append("progress_list item missing 'label'.")
+            if "value" not in item:
+                result.errors.append("progress_list item missing 'value'.")
+            max_val = item.get("max", 0)
+            if max_val <= 0:
+                result.errors.append(f"progress_list item '{item.get('label', '?')}' must have 'max' > 0.")
+
+
+def _check_stat_card(comp: dict, title: Any, result: QualityResult) -> None:
+    if not comp.get("value") and not comp.get("query"):
+        result.errors.append(f"Stat card '{title or 'untitled'}' must have 'value' or 'query'.")
+
+
+def _check_upgrade_graph(comp: dict, _title: Any, result: QualityResult) -> None:
+    current = comp.get("current")
+    if not isinstance(current, dict) or not current.get("version"):
+        result.errors.append("upgrade_graph must have 'current' with a 'version'.")
+    nodes = comp.get("nodes")
+    if not isinstance(nodes, list):
+        result.errors.append("upgrade_graph must have 'nodes' (list; empty when the cluster is up to date).")
+    else:
+        for node in nodes:
+            if not isinstance(node, dict) or not node.get("version"):
+                result.errors.append("upgrade_graph node must have 'version'.")
+            elif node.get("state", "recommended") not in ("recommended", "conditional", "blocked"):
+                result.errors.append(
+                    f"upgrade_graph node state must be recommended|conditional|blocked, got '{node.get('state')}'."
                 )
 
-    elif kind == "resource_counts":
-        items = comp.get("items")
-        if not items:
-            result.errors.append("resource_counts must have 'items'.")
-        else:
-            for item in items:
-                if not item.get("resource"):
-                    result.errors.append("resource_counts item missing 'resource'.")
-                if "count" not in item:
-                    result.errors.append("resource_counts item missing 'count'.")
 
-    elif kind == "confidence_badge":
-        score = comp.get("score")
-        if score is None:
-            result.errors.append("confidence_badge must have 'score'.")
-        elif not isinstance(score, (int, float)) or score < 0 or score > 1:
-            result.errors.append("confidence_badge 'score' must be a number between 0.0 and 1.0.")
+def _check_rollout_history(comp: dict, _title: Any, result: QualityResult) -> None:
+    workload = comp.get("workload")
+    if not isinstance(workload, dict) or not all(workload.get(k) for k in ("kind", "namespace", "name")):
+        result.errors.append("rollout_history must have 'workload' with kind, namespace and name.")
+    revisions = comp.get("revisions")
+    if not isinstance(revisions, list) or not revisions:
+        result.errors.append("rollout_history must have at least one revision.")
+    elif any(not isinstance(r, dict) or not isinstance(r.get("revision"), int) for r in revisions):
+        result.errors.append("rollout_history revisions must each have an integer 'revision'.")
 
-    elif kind == "resolution_tracker":
-        steps = comp.get("steps")
-        if not steps:
-            result.errors.append("resolution_tracker must have at least 1 step.")
-        elif isinstance(steps, list):
-            for step in steps:
-                if not step.get("title"):
-                    result.errors.append("resolution_tracker step missing 'title'.")
-                status = step.get("status")
-                if status not in _RESOLUTION_VALID_STATUSES:
-                    result.errors.append(
-                        f"resolution_tracker step status must be one of {_RESOLUTION_VALID_STATUSES}, got '{status}'."
-                    )
 
-    elif kind == "blast_radius":
-        items = comp.get("items")
-        if not items:
-            result.errors.append("blast_radius must have at least 1 item.")
-        elif isinstance(items, list):
-            for item in items:
-                if not item.get("kind_abbrev"):
-                    result.errors.append("blast_radius item missing 'kind_abbrev'.")
-                if not item.get("name"):
-                    result.errors.append("blast_radius item missing 'name'.")
-                status = item.get("status")
-                if status and status not in _BLAST_RADIUS_VALID_STATUSES:
-                    result.errors.append(
-                        f"blast_radius item status must be one of {_BLAST_RADIUS_VALID_STATUSES}, got '{status}'."
-                    )
+def _check_timeline(comp: dict, _title: Any, result: QualityResult) -> None:
+    lanes = comp.get("lanes")
+    if not lanes:
+        result.errors.append("timeline must have at least 1 lane.")
+    else:
+        for lane in lanes:
+            if not lane.get("label"):
+                result.errors.append("timeline lane missing 'label'.")
+            if not lane.get("events"):
+                result.errors.append(f"timeline lane '{lane.get('label', '?')}' must have at least 1 event.")
 
-    elif kind == "status_pipeline":
-        steps = comp.get("steps")
-        current = comp.get("current")
-        if not steps or not isinstance(steps, list):
-            result.errors.append("status_pipeline must have 'steps' (non-empty list).")
-        elif len(steps) < 2:
-            result.errors.append("status_pipeline must have at least 2 steps.")
-        if current is None or not isinstance(current, int):
-            result.errors.append("status_pipeline must have 'current' (int).")
-        elif steps and (current < 0 or current >= len(steps)):
-            result.errors.append(f"status_pipeline 'current' must be 0..{len(steps) - 1}, got {current}.")
 
-    elif kind == "action_button":
-        if not comp.get("label"):
-            result.errors.append("action_button must have 'label'.")
-        if not comp.get("action"):
-            result.errors.append("action_button must have 'action'.")
-        if not isinstance(comp.get("action_input"), dict):
-            result.errors.append("action_button must have 'action_input' (dict).")
-        style = comp.get("style", "primary")
-        if style not in _ACTION_BUTTON_VALID_STYLES:
-            result.errors.append(f"action_button style must be primary|danger|ghost, got '{style}'.")
+def _check_status_list(comp: dict, title: Any, result: QualityResult) -> None:
+    items = comp.get("items", [])
+    if items and len(items) >= 3:
+        labels = [i.get("label", "") or i.get("name", "") for i in items]
+        statuses = [i.get("status", "") for i in items]
+        if len(set(labels)) == 1 or (not any(labels) and len(set(statuses)) == 1):
+            result.warnings.append(
+                f"status_list '{title or 'untitled'}' has identical items — consider data_table instead."
+            )
+
+
+def _check_resource_counts(comp: dict, _title: Any, result: QualityResult) -> None:
+    items = comp.get("items")
+    if not items:
+        result.errors.append("resource_counts must have 'items'.")
+    else:
+        for item in items:
+            if not item.get("resource"):
+                result.errors.append("resource_counts item missing 'resource'.")
+            if "count" not in item:
+                result.errors.append("resource_counts item missing 'count'.")
+
+
+def _check_confidence_badge(comp: dict, _title: Any, result: QualityResult) -> None:
+    score = comp.get("score")
+    if score is None:
+        result.errors.append("confidence_badge must have 'score'.")
+    elif not isinstance(score, (int, float)) or score < 0 or score > 1:
+        result.errors.append("confidence_badge 'score' must be a number between 0.0 and 1.0.")
+
+
+def _check_resolution_tracker(comp: dict, title: Any, result: QualityResult) -> None:
+    steps = comp.get("steps")
+    if not steps:
+        result.errors.append("resolution_tracker must have at least 1 step.")
+    elif isinstance(steps, list):
+        for step in steps:
+            if not step.get("title"):
+                result.errors.append("resolution_tracker step missing 'title'.")
+            status = step.get("status")
+            if status not in _RESOLUTION_VALID_STATUSES:
+                result.errors.append(
+                    f"resolution_tracker step status must be one of {_RESOLUTION_VALID_STATUSES}, got '{status}'."
+                )
+
+
+def _check_blast_radius(comp: dict, _title: Any, result: QualityResult) -> None:
+    items = comp.get("items")
+    if not items:
+        result.errors.append("blast_radius must have at least 1 item.")
+    elif isinstance(items, list):
+        for item in items:
+            if not item.get("kind_abbrev"):
+                result.errors.append("blast_radius item missing 'kind_abbrev'.")
+            if not item.get("name"):
+                result.errors.append("blast_radius item missing 'name'.")
+            status = item.get("status")
+            if status and status not in _BLAST_RADIUS_VALID_STATUSES:
+                result.errors.append(
+                    f"blast_radius item status must be one of {_BLAST_RADIUS_VALID_STATUSES}, got '{status}'."
+                )
+
+
+def _check_status_pipeline(comp: dict, _title: Any, result: QualityResult) -> None:
+    steps = comp.get("steps")
+    current = comp.get("current")
+    if not steps or not isinstance(steps, list):
+        result.errors.append("status_pipeline must have 'steps' (non-empty list).")
+    elif len(steps) < 2:
+        result.errors.append("status_pipeline must have at least 2 steps.")
+    if current is None or not isinstance(current, int):
+        result.errors.append("status_pipeline must have 'current' (int).")
+    elif steps and (current < 0 or current >= len(steps)):
+        result.errors.append(f"status_pipeline 'current' must be 0..{len(steps) - 1}, got {current}.")
+
+
+def _check_action_button(comp: dict, _title: Any, result: QualityResult) -> None:
+    if not comp.get("label"):
+        result.errors.append("action_button must have 'label'.")
+    if not comp.get("action"):
+        result.errors.append("action_button must have 'action'.")
+    if not isinstance(comp.get("action_input"), dict):
+        result.errors.append("action_button must have 'action_input' (dict).")
+    style = comp.get("style", "primary")
+    if style not in _ACTION_BUTTON_VALID_STYLES:
+        result.errors.append(f"action_button style must be primary|danger|ghost, got '{style}'.")
+
+
+# What each kind needs beyond its title. A kind with no entry has no further checks.
+_KIND_CHECKS: dict[str, Callable[[dict, Any, QualityResult], None]] = {
+    "chart": _check_chart,
+    "metric_card": _check_metric_card,
+    "data_table": _check_data_table,
+    "grid": _check_grid,
+    "bar_list": _check_bar_list,
+    "progress_list": _check_progress_list,
+    "stat_card": _check_stat_card,
+    "upgrade_graph": _check_upgrade_graph,
+    "rollout_history": _check_rollout_history,
+    "timeline": _check_timeline,
+    "status_list": _check_status_list,
+    "resource_counts": _check_resource_counts,
+    "confidence_badge": _check_confidence_badge,
+    "resolution_tracker": _check_resolution_tracker,
+    "blast_radius": _check_blast_radius,
+    "status_pipeline": _check_status_pipeline,
+    "action_button": _check_action_button,
+}
 
 
 def _check_generic_title(title: str, kind: str, result: QualityResult) -> None:

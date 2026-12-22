@@ -11,6 +11,7 @@ import re
 import time
 import uuid
 from collections.abc import Callable
+from dataclasses import asdict, dataclass
 from typing import Any, TypeVar
 
 import structlog
@@ -181,6 +182,431 @@ async def _off_loop(fn: Callable[..., _T], *args: Any, **kwargs: Any) -> _T:
     return result
 
 
+@dataclass
+class _Turn:
+    """One message in an auto-routed chat, and what was decided about it."""
+
+    content: str
+    number: int
+    fleet: bool = False
+    intent: str = "sre"
+    skill: Any = None
+    secondary: Any = None
+    namespace: str = ""
+
+
+async def _classify_message(content: str) -> tuple[str, bool, Any, Any]:
+    """Route a message: ``(intent, is_strong, skill, secondary_skill)``.
+
+    Multi-skill routing first, then one skill, then keywords.
+    """
+    try:
+        from ..skill_loader import classify_query_multi
+
+        skill, secondary = await _off_loop(classify_query_multi, content)
+        return skill.name, True, skill, secondary
+    except Exception:
+        logger.debug("Multi-skill routing failed; trying one skill", exc_info=True)
+    try:
+        from ..skill_loader import classify_query
+
+        skill = await _off_loop(classify_query, content)
+        return skill.name, True, skill, None
+    except Exception:
+        logger.debug("Skill routing failed; using keywords", exc_info=True)
+    intent, is_strong = classify_intent(content)
+    return intent, is_strong, None, None
+
+
+def _settle_intent(content: str, intent: str, is_strong: bool, last_mode: str) -> str:
+    """The skill that serves this message, given the one the thread last used."""
+    q_lower = content.lower()
+    # An explicit authoring imperative counts as a hard switch: "Create
+    # a skill called X ... It should check Y" carries an incidental
+    # "It" that read as a continuation and pinned the turn to whatever
+    # specialist the thread last used — a skill with no create_skill
+    # tool, which then apologised and pasted markdown instead.
+    has_hard_switch = (
+        any(kw in q_lower for kw in _HARD_SWITCH_SRE)
+        or any(kw in q_lower for kw in _HARD_SWITCH_SEC)
+        or _is_authoring_request(content)
+    )
+
+    if last_mode == "view_designer" and intent != "view_designer":
+        # Break out of view_designer for:
+        # 1. Unambiguous SRE/Security keywords
+        # 2. Non-conflicting custom skills (postmortem, capacity_planner)
+        # Never switch to a conflicting skill (plan_builder) mid-session.
+        has_hard_sre = any(kw in q_lower for kw in _HARD_SWITCH_SRE)
+        has_hard_sec = any(kw in q_lower for kw in _HARD_SWITCH_SEC)
+        try:
+            from ..skill_loader import get_skill
+
+            current = get_skill(last_mode)
+            is_conflicting = current and intent in (current.conflicts_with or [])
+        except Exception:
+            is_conflicting = False
+        is_custom_skill = intent not in ("sre", "security", "view_designer", "both") and not is_conflicting
+        if not has_hard_sre and not has_hard_sec and not is_custom_skill:
+            intent = "view_designer"
+    elif last_mode == "security" and intent == "sre" and not is_strong:
+        pass  # Let it switch to SRE
+    elif last_mode and _is_continuation(content) and not has_hard_switch:
+        # A follow-up referring back to the conversation stays with the
+        # skill already serving it. Switching specialists mid-thread on an
+        # incidental clause leaves the new skill disowning actions the
+        # conversation already took.
+        #
+        # But a skill's own declared handoff wins over stickiness: "build
+        # me a dashboard of these findings" refers back to the data while
+        # asking for a capability the current skill does not have.
+        try:
+            from ..skill_loader import check_handoff, get_skill
+
+            _current = get_skill(last_mode)
+            if _current is None or not check_handoff(_current, content):
+                intent = last_mode
+        except Exception:
+            logger.debug("Handoff check during continuation failed", exc_info=True)
+            intent = last_mode
+    elif last_mode and last_mode == intent:
+        pass  # Same skill — no switch needed
+    elif last_mode and last_mode not in ("sre", "security", "view_designer", "both"):
+        # Custom skill sticky mode — check if skill declares handoff
+        try:
+            from ..skill_loader import check_handoff, get_skill
+
+            current = get_skill(last_mode)
+            if current and not check_handoff(current, content):
+                # No handoff triggered — stay in current skill
+                intent = last_mode
+        except Exception:
+            logger.debug("Skill handoff check failed", exc_info=True)
+    return intent
+
+
+def _turn_prompt(turn: _Turn, base_prompt: str, tools: list[str], style_hint: str, shared_context: str):
+    """The system prompt for a turn, as cache blocks."""
+    from ..harness import build_cached_system_prompt
+
+    intent, content = turn.intent, turn.content
+    try:
+        from ..prompt_builder import assemble_prompt as _assemble
+        from ..skill_loader import get_skill as _get_skill_for_ws
+
+        _ws_skill = _get_skill_for_ws(intent)
+        if _ws_skill:
+            static, dynamic = _assemble(
+                _ws_skill,
+                content,
+                intent,
+                tools,
+                fleet_mode=turn.fleet,
+                style_hint=style_hint,
+                shared_context=shared_context,
+            )
+            return build_cached_system_prompt(static, dynamic)
+        else:
+            # Fallback: manual assembly for legacy modes
+            _static = base_prompt + style_hint
+            _dynamic = shared_context or ""
+            if intent in ("sre", "both"):
+                try:
+                    from ..runbooks import select_runbooks
+
+                    _dynamic += "\n\n" + select_runbooks(content)
+                except Exception:
+                    logger.debug("Runbook selection failed for auto-agent", exc_info=True)
+            return build_cached_system_prompt(_static, _dynamic)
+    except Exception:
+        # Safe fallback
+        _static = base_prompt + style_hint
+        return build_cached_system_prompt(_static, shared_context or "")
+
+
+class _AutoChat:
+    """An open auto-routed chat: its history, its person, and how a message is answered."""
+
+    def __init__(self, websocket: WebSocket, session_id: str, user: str, user_token: str | None):
+        self.websocket = websocket
+        self.session_id = session_id
+        self.user = user
+        self.user_token = user_token
+        self.messages: list[dict] = []
+        self.last_mode = "sre"
+
+    async def answer(self, data: dict, content: str, number: int) -> None:
+        """Route one message, run it, and send the reply."""
+        # Fix common typos before classification and tool selection
+        content = fix_typos(content)
+        turn = _Turn(content=content, number=number, fleet=data.get("fleet", False))
+        # Fleet mode -- prefix content with fleet context
+        if turn.fleet:
+            from ..prompt_builder import FLEET_PREFIX
+
+            turn.content = FLEET_PREFIX + "\n\n" + turn.content
+
+        intent, is_strong, turn.skill, turn.secondary = await _classify_message(turn.content)
+        turn.intent = _settle_intent(turn.content, intent, is_strong, self.last_mode)
+        config = await _off_loop(build_orchestrated_config, turn.intent, query=turn.content)
+        self.last_mode = turn.intent
+        logger.info("Auto-agent classified intent=%s strong=%s for session=%s", turn.intent, is_strong, self.session_id)
+
+        # Context from Pulse UI -- sanitize and prefix
+        turn.content = (_build_context_prefix(data) or "") + turn.content
+        turn_start = len(self.messages)
+        self.messages.append({"role": "user", "content": turn.content})
+
+        from ..context_bus import get_context_bus
+
+        ns_match = re.search(r"Namespace:\s*'?([a-zA-Z0-9\-._]+)'?", turn.content)
+        if ns_match:
+            turn.namespace = ns_match.group(1)
+        shared_context = await _off_loop(
+            get_context_bus().build_context_prompt, namespace=turn.namespace, viewer=self.user
+        )
+        system = _turn_prompt(
+            turn, config["system_prompt"], list(config["tool_map"].keys()), _apply_style_hint(data), shared_context
+        )
+
+        if turn.secondary and get_settings().routing.multi_skill and _model_reachable():
+            try:
+                await self._answer_with_two_skills(turn)
+                return
+            except Exception:
+                logger.warning("Multi-skill execution failed, falling back to single-skill", exc_info=True)
+                # It may have failed after recording a reply; the next request
+                # has to end with the person's message.
+                _rollback_turn(self.messages, turn_start)
+                self.messages.append({"role": "user", "content": turn.content})
+
+        try:
+            await self._answer_with_one_skill(turn, system, config)
+        except Exception as exc:
+            logger.exception("Agent error")
+            _rollback_turn(self.messages, turn_start)
+            detail, suggestions = _describe_agent_error(exc)
+            await self._try_send(
+                {
+                    "type": "error",
+                    "message": detail,
+                    "category": "server",
+                    "suggestions": suggestions,
+                    "operation": "",
+                }
+            )
+
+    async def _try_send(self, payload: dict) -> None:
+        """Send to a client that may already be gone."""
+        try:
+            await self.websocket.send_json(payload)
+        except Exception:
+            logger.debug("Client disconnected before %s message (auto-agent)", payload.get("type"), exc_info=True)
+
+    def _remember_reply(self, reply: str) -> None:
+        self.messages.append({"role": "assistant", "content": reply})
+        _cap_messages(self.messages, get_settings().server.max_conversation_messages)
+
+    async def _publish(self, turn: _Turn, source: str, category: str, text: str, details: dict) -> None:
+        """Share what was found with this person's other agents."""
+        from ..context_bus import ContextEntry, get_context_bus
+
+        if not text:
+            return
+        await _off_loop(
+            get_context_bus().publish,
+            ContextEntry(
+                source=source,
+                category=category,
+                summary=text[:200],
+                details=details,
+                namespace=turn.namespace,
+                owner=self.user,
+            ),
+        )
+
+    async def _answer_with_two_skills(self, turn: _Turn) -> None:
+        """Run two skills side by side and merge what they say."""
+        names = [turn.intent, turn.secondary.name]
+        await self.websocket.send_json({"type": "multi_skill_start", "skills": names})
+
+        from ..plan_runtime import run_parallel_skills
+
+        result = await run_parallel_skills(
+            primary=turn.skill,
+            secondary=turn.secondary,
+            query=turn.content,
+            messages=self.messages,
+            client=None,
+            websocket=self.websocket,
+            session_id=self.session_id,
+            user_token=self.user_token,
+            current_user=self.user,
+        )
+
+        from ..skill_selector import get_last_selection_result
+
+        selection = get_last_selection_result()
+        if selection:
+            result.primary_confidence = selection.fused_scores.get(turn.intent, 0.0)
+            result.secondary_confidence = selection.fused_scores.get(turn.secondary.name, 0.0)
+
+        first, second = result.primary_output.strip(), result.secondary_output.strip()
+        if not first or not second:
+            await self._send_partial_result(turn, first, second)
+            return
+
+        await self.websocket.send_json({"type": "skill_progress", "skill": "synthesis", "status": "running"})
+        synthesis = await self._synthesize(turn, result)
+        reply = synthesis.unified_response
+        await self._save_two_skill_reply(turn, reply)
+
+        # Forward buffered components from both skills
+        for comp in result.primary_components + result.secondary_components:
+            await self._try_send({"type": "component", "spec": comp, "tool": "parallel"})
+
+        await self._publish(turn, "sre_agent", "diagnosis", result.primary_output, {"mode": turn.intent})
+        await self._publish(
+            turn,
+            "security_agent" if turn.secondary.name == "security" else "sre_agent",
+            "diagnosis",
+            result.secondary_output,
+            {"mode": turn.secondary.name},
+        )
+
+        def tokens(kind: str) -> int:
+            return result.primary_tokens.get(kind, 0) + result.secondary_tokens.get(kind, 0)
+
+        await self.websocket.send_json(
+            {
+                "type": "done",
+                "full_response": reply,
+                "skill_name": turn.intent,
+                "duration_ms": result.duration_ms,
+                "input_tokens": tokens("input_tokens"),
+                "output_tokens": tokens("output_tokens"),
+                "multi_skill": {"skills": names, "conflicts": [asdict(c) for c in synthesis.conflicts]},
+            }
+        )
+
+    async def _synthesize(self, turn: _Turn, result):
+        from ..agent import borrow_async_client
+        from ..synthesis import synthesize_parallel_outputs
+
+        async def on_text(text: str) -> None:
+            await self._try_send({"type": "text_delta", "text": text})
+
+        async with borrow_async_client() as client:
+            return await synthesize_parallel_outputs(result, turn.content, client, on_text_delta=on_text)
+
+    async def _save_two_skill_reply(self, turn: _Turn, reply: str) -> None:
+        self._remember_reply(reply)
+        await _off_loop(
+            _persist_multi_skill_turn, self.session_id, turn.content, reply, is_first_turn=(turn.number == 1)
+        )
+
+    async def _send_partial_result(self, turn: _Turn, first: str, second: str) -> None:
+        """One skill or both came back empty: say so instead of merging."""
+        done: dict[str, Any] = {"type": "done"}
+        if not first and not second:
+            logger.warning("Both skill outputs empty — skipping synthesis")
+            reply = "Both skills returned empty results. Please try rephrasing your query."
+            done["skill_name"] = turn.intent
+        else:
+            names = [turn.intent, turn.secondary.name]
+            answered, empty = names if first else reversed(names)
+            logger.warning("Skill '%s' returned empty output — using '%s' only", empty, answered)
+            reply = f"*Note: {empty} skill did not return results.*\n\n{first or second}"
+            done["skill_name"] = answered
+            done["multi_skill"] = {"skills": names, "empty_skill": empty}
+        done["full_response"] = reply
+        await self._save_two_skill_reply(turn, reply)
+        await self.websocket.send_json({"type": "text_delta", "text": reply})
+        await self.websocket.send_json(done)
+
+    async def _answer_with_one_skill(self, turn: _Turn, system, config: dict) -> None:
+        result = await _run_agent_ws(
+            self.websocket,
+            self.messages,
+            system,
+            config["tool_defs"],
+            config["tool_map"],
+            config["write_tools"],
+            self.session_id,
+            current_user=self.user,
+            mode=turn.intent,
+            turn_number=turn.number,
+            user_query=turn.content,
+            user_token=self.user_token,
+        )
+        # Unpack response + metadata tuple
+        reply, meta = result if isinstance(result, tuple) else (result, {})
+        self._remember_reply(reply)
+
+        # Persist messages to chat history (single commit)
+        try:
+            from ..chat_history import save_turn
+
+            await _off_loop(save_turn, self.session_id, turn.content, reply, is_first_turn=(turn.number == 1))
+        except Exception:
+            logger.debug("Failed to persist chat messages", exc_info=True)
+
+        await self._publish(
+            turn,
+            "sre_agent" if turn.intent == "sre" else "security_agent",
+            "user_resolution" if "resolved" in reply.lower() else "diagnosis",
+            reply,
+            {"mode": turn.intent, "full_length": len(reply)},
+        )
+        await self._try_send(
+            {
+                "type": "done",
+                "full_response": reply,
+                "skill_name": turn.intent,
+                "tool_count": meta.get("tool_count", 0),
+                "duration_ms": meta.get("duration_ms", 0),
+                "input_tokens": meta.get("input_tokens", 0),
+                "output_tokens": meta.get("output_tokens", 0),
+            }
+        )
+        await self._record_skill_use(turn, meta)
+
+    async def _record_skill_use(self, turn: _Turn, meta: dict) -> None:
+        """Record the skill invocation for analytics (with tool/token data)."""
+        try:
+            from ..skill_analytics import record_skill_invocation
+            from ..skill_loader import get_skill
+
+            skill = get_skill(turn.intent)
+            await _off_loop(
+                record_skill_invocation,
+                session_id=self.session_id,
+                user_id=self.user or "anonymous",
+                skill_name=turn.intent,
+                skill_version=skill.version if skill else 0,
+                query_summary=turn.content[:200],
+                tools_called=meta.get("tools_called"),
+                duration_ms=meta.get("duration_ms", 0),
+                input_tokens=meta.get("input_tokens", 0),
+                output_tokens=meta.get("output_tokens", 0),
+            )
+        except Exception:
+            logger.debug("Failed to record skill invocation", exc_info=True)
+
+
+def _model_reachable() -> bool:
+    """Whether the circuit breaker lets a two-skill run start."""
+    try:
+        from ..agent import _circuit_breaker
+
+        if _circuit_breaker and not _circuit_breaker.allow_request():
+            logger.info("Circuit breaker OPEN — degrading to single-skill")
+            return False
+    except Exception:
+        logger.debug("Circuit breaker check failed", exc_info=True)
+    return True
+
+
 async def websocket_auto_agent(websocket: WebSocket):
     """Unified agent endpoint -- auto-routes between SRE and Security based on query intent."""
     # Token authentication -- same pattern as /ws/agent
@@ -199,9 +625,7 @@ async def websocket_auto_agent(websocket: WebSocket):
     _active_agent_count += 1
     session_id = str(uuid.uuid4())
     _ws_alive[session_id] = True
-    messages: list[dict] = []
     message_timestamps: list[float] = []
-    last_mode: str = "sre"
 
     # Extract user OAuth token for forwarding to K8s API
     user_token = extract_user_token(websocket.headers)
@@ -231,8 +655,9 @@ async def websocket_auto_agent(websocket: WebSocket):
         logger.debug("Failed to create chat session record", exc_info=True)
 
     # Message queue for incoming messages while agent is running
+    chat = _AutoChat(websocket, session_id, ws_user, user_token)
     incoming: asyncio.Queue = asyncio.Queue()
-    _receive_loop = _make_receive_loop(websocket, session_id, messages, incoming)
+    _receive_loop = _make_receive_loop(websocket, session_id, chat.messages, incoming)
     receive_task = asyncio.create_task(_receive_loop())
     turn_counter = 0
 
@@ -260,447 +685,7 @@ async def websocket_auto_agent(websocket: WebSocket):
             content = content[:8000]
             if not content:
                 continue
-
-            # Fix common typos before classification and tool selection
-            content = fix_typos(content)
-
-            # Fleet mode -- prefix content with fleet context
-            fleet_mode = data.get("fleet", False)
-            if fleet_mode:
-                from ..prompt_builder import FLEET_PREFIX
-
-                content = FLEET_PREFIX + "\n\n" + content
-
-            # --- Auto-classify intent with sticky mode ---
-            # Try multi-skill routing first, fall back to single-skill
-            secondary_skill = None
-            try:
-                from ..skill_loader import classify_query, classify_query_multi
-
-                skill, secondary_skill = await _off_loop(classify_query_multi, content)
-                intent = skill.name
-                is_strong = True
-            except Exception:
-                try:
-                    from ..skill_loader import classify_query
-
-                    skill = await _off_loop(classify_query, content)
-                    intent = skill.name
-                    is_strong = True
-                except Exception:
-                    intent, is_strong = classify_intent(content)
-
-            q_lower = content.lower()
-            q_lower_all = content.lower()
-            # An explicit authoring imperative counts as a hard switch: "Create
-            # a skill called X ... It should check Y" carries an incidental
-            # "It" that read as a continuation and pinned the turn to whatever
-            # specialist the thread last used — a skill with no create_skill
-            # tool, which then apologised and pasted markdown instead.
-            has_hard_switch = (
-                any(kw in q_lower_all for kw in _HARD_SWITCH_SRE)
-                or any(kw in q_lower_all for kw in _HARD_SWITCH_SEC)
-                or _is_authoring_request(content)
-            )
-
-            if last_mode == "view_designer" and intent != "view_designer":
-                # Break out of view_designer for:
-                # 1. Unambiguous SRE/Security keywords
-                # 2. Non-conflicting custom skills (postmortem, capacity_planner)
-                # Never switch to a conflicting skill (plan_builder) mid-session.
-                has_hard_sre = any(kw in q_lower for kw in _HARD_SWITCH_SRE)
-                has_hard_sec = any(kw in q_lower for kw in _HARD_SWITCH_SEC)
-                try:
-                    from ..skill_loader import get_skill
-
-                    current = get_skill(last_mode)
-                    is_conflicting = current and intent in (current.conflicts_with or [])
-                except Exception:
-                    is_conflicting = False
-                is_custom_skill = intent not in ("sre", "security", "view_designer", "both") and not is_conflicting
-                if not has_hard_sre and not has_hard_sec and not is_custom_skill:
-                    intent = "view_designer"
-            elif last_mode == "security" and intent == "sre" and not is_strong:
-                pass  # Let it switch to SRE
-            elif last_mode and _is_continuation(content) and not has_hard_switch:
-                # A follow-up referring back to the conversation stays with the
-                # skill already serving it. Switching specialists mid-thread on an
-                # incidental clause leaves the new skill disowning actions the
-                # conversation already took.
-                #
-                # But a skill's own declared handoff wins over stickiness: "build
-                # me a dashboard of these findings" refers back to the data while
-                # asking for a capability the current skill does not have.
-                try:
-                    from ..skill_loader import check_handoff, get_skill
-
-                    _current = get_skill(last_mode)
-                    if _current is None or not check_handoff(_current, content):
-                        intent = last_mode
-                except Exception:
-                    logger.debug("Handoff check during continuation failed", exc_info=True)
-                    intent = last_mode
-            elif last_mode and last_mode == intent:
-                pass  # Same skill — no switch needed
-            elif last_mode and last_mode not in ("sre", "security", "view_designer", "both"):
-                # Custom skill sticky mode — check if skill declares handoff
-                try:
-                    from ..skill_loader import check_handoff, get_skill
-
-                    current = get_skill(last_mode)
-                    if current and not check_handoff(current, content):
-                        # No handoff triggered — stay in current skill
-                        intent = last_mode
-                except Exception:
-                    logger.debug("Skill handoff check failed", exc_info=True)
-
-            config = await _off_loop(build_orchestrated_config, intent, query=content)
-            last_mode = intent
-            logger.info("Auto-agent classified intent=%s strong=%s for session=%s", intent, is_strong, session_id)
-
-            system_prompt = config["system_prompt"]
-            tool_defs = config["tool_defs"]
-            tool_map = config["tool_map"]
-            write_tools = config["write_tools"]
-
-            # Context from Pulse UI -- sanitize and prefix
-            ctx_prefix = _build_context_prefix(data)
-            if ctx_prefix:
-                content = ctx_prefix + content
-
-            turn_start = len(messages)
-            messages.append({"role": "user", "content": content})
-
-            # Gather context inputs for prompt builder
-            style_hint = _apply_style_hint(data)
-
-            from ..context_bus import ContextEntry, get_context_bus
-
-            namespace_from_context = ""
-            ns_match = re.search(r"Namespace:\s*'?([a-zA-Z0-9\-._]+)'?", content)
-            if ns_match:
-                namespace_from_context = ns_match.group(1)
-            bus = get_context_bus()
-            shared_context = await _off_loop(bus.build_context_prompt, namespace=namespace_from_context, viewer=ws_user)
-
-            # Use prompt builder for unified assembly
-            try:
-                from ..prompt_builder import assemble_prompt as _assemble
-                from ..skill_loader import get_skill as _get_skill_for_ws
-
-                _ws_skill = _get_skill_for_ws(intent)
-                if _ws_skill:
-                    from ..harness import build_cached_system_prompt
-
-                    static, dynamic = _assemble(
-                        _ws_skill,
-                        content,
-                        intent,
-                        list(tool_map.keys()),
-                        fleet_mode=fleet_mode,
-                        style_hint=style_hint,
-                        shared_context=shared_context,
-                    )
-                    effective_system = build_cached_system_prompt(static, dynamic)
-                else:
-                    # Fallback: manual assembly for legacy modes
-                    from ..harness import build_cached_system_prompt
-
-                    _static = system_prompt + style_hint
-                    _dynamic = shared_context or ""
-                    if intent in ("sre", "both"):
-                        try:
-                            from ..runbooks import select_runbooks
-
-                            _dynamic += "\n\n" + select_runbooks(content)
-                        except Exception:
-                            logger.debug("Runbook selection failed for auto-agent", exc_info=True)
-                    effective_system = build_cached_system_prompt(_static, _dynamic)
-            except Exception:
-                # Safe fallback
-                from ..harness import build_cached_system_prompt
-
-                _static = system_prompt + style_hint
-                effective_system = build_cached_system_prompt(_static, shared_context or "")
-
-            # --- Multi-skill parallel execution ---
-            if secondary_skill and get_settings().routing.multi_skill:
-                try:
-                    from ..agent import _circuit_breaker
-
-                    if _circuit_breaker and not _circuit_breaker.allow_request():
-                        logger.info("Circuit breaker OPEN — degrading to single-skill")
-                        secondary_skill = None
-                except Exception:
-                    logger.debug("Circuit breaker check failed", exc_info=True)
-
-                if secondary_skill:
-                    try:
-                        await websocket.send_json(
-                            {"type": "multi_skill_start", "skills": [intent, secondary_skill.name]}
-                        )
-
-                        from ..plan_runtime import run_parallel_skills
-                        from ..synthesis import synthesize_parallel_outputs
-
-                        parallel_result = await run_parallel_skills(
-                            primary=skill,
-                            secondary=secondary_skill,
-                            query=content,
-                            messages=messages,
-                            client=None,
-                            websocket=websocket,
-                            session_id=session_id,
-                            user_token=user_token,
-                            current_user=ws_user,
-                        )
-
-                        from ..skill_selector import get_last_selection_result
-
-                        _sel = get_last_selection_result()
-                        if _sel:
-                            parallel_result.primary_confidence = _sel.fused_scores.get(intent, 0.0)
-                            parallel_result.secondary_confidence = _sel.fused_scores.get(secondary_skill.name, 0.0)
-
-                        _p_out = parallel_result.primary_output.strip()
-                        _s_out = parallel_result.secondary_output.strip()
-                        if not _p_out and not _s_out:
-                            logger.warning("Both skill outputs empty — skipping synthesis")
-                            full_response = "Both skills returned empty results. Please try rephrasing your query."
-                            messages.append({"role": "assistant", "content": full_response})
-                            _cap_messages(messages, get_settings().server.max_conversation_messages)
-                            await _off_loop(
-                                _persist_multi_skill_turn,
-                                session_id,
-                                content,
-                                full_response,
-                                is_first_turn=(turn_counter == 1),
-                            )
-                            await websocket.send_json({"type": "text_delta", "text": full_response})
-                            await websocket.send_json(
-                                {"type": "done", "full_response": full_response, "skill_name": intent}
-                            )
-                            last_mode = intent
-                            continue
-                        elif not _p_out or not _s_out:
-                            active_skill = intent if _p_out else secondary_skill.name
-                            active_output = _p_out or _s_out
-                            empty_skill = secondary_skill.name if _p_out else intent
-                            logger.warning(
-                                "Skill '%s' returned empty output — using '%s' only", empty_skill, active_skill
-                            )
-                            full_response = f"*Note: {empty_skill} skill did not return results.*\n\n{active_output}"
-                            messages.append({"role": "assistant", "content": full_response})
-                            _cap_messages(messages, get_settings().server.max_conversation_messages)
-                            await _off_loop(
-                                _persist_multi_skill_turn,
-                                session_id,
-                                content,
-                                full_response,
-                                is_first_turn=(turn_counter == 1),
-                            )
-                            await websocket.send_json({"type": "text_delta", "text": full_response})
-                            await websocket.send_json(
-                                {
-                                    "type": "done",
-                                    "full_response": full_response,
-                                    "skill_name": active_skill,
-                                    "multi_skill": {
-                                        "skills": [intent, secondary_skill.name],
-                                        "empty_skill": empty_skill,
-                                    },
-                                }
-                            )
-                            last_mode = intent
-                            continue
-
-                        await websocket.send_json({"type": "skill_progress", "skill": "synthesis", "status": "running"})
-
-                        from ..agent import borrow_async_client as _borrow_synth
-
-                        async def _synth_text_delta(text: str):
-                            try:
-                                await websocket.send_json({"type": "text_delta", "text": text})
-                            except Exception:
-                                logger.debug("Client disconnected during synthesis text delta", exc_info=True)
-
-                        async with _borrow_synth() as synth_client:
-                            synthesis = await synthesize_parallel_outputs(
-                                parallel_result,
-                                content,
-                                synth_client,
-                                on_text_delta=_synth_text_delta,
-                            )
-                        full_response = synthesis.unified_response
-                        messages.append({"role": "assistant", "content": full_response})
-                        _cap_messages(messages, get_settings().server.max_conversation_messages)
-                        await _off_loop(
-                            _persist_multi_skill_turn,
-                            session_id,
-                            content,
-                            full_response,
-                            is_first_turn=(turn_counter == 1),
-                        )
-
-                        # Forward buffered components from both skills
-                        for comp in parallel_result.primary_components + parallel_result.secondary_components:
-                            try:
-                                await websocket.send_json({"type": "component", "spec": comp, "tool": "parallel"})
-                            except Exception:
-                                logger.debug("Client disconnected during component forward", exc_info=True)
-
-                        if parallel_result.primary_output:
-                            await _off_loop(
-                                bus.publish,
-                                ContextEntry(
-                                    source="sre_agent",
-                                    category="diagnosis",
-                                    summary=parallel_result.primary_output[:200],
-                                    details={"mode": intent},
-                                    namespace=namespace_from_context,
-                                    owner=ws_user,
-                                ),
-                            )
-                        if parallel_result.secondary_output:
-                            await _off_loop(
-                                bus.publish,
-                                ContextEntry(
-                                    source="security_agent" if secondary_skill.name == "security" else "sre_agent",
-                                    category="diagnosis",
-                                    summary=parallel_result.secondary_output[:200],
-                                    details={"mode": secondary_skill.name},
-                                    namespace=namespace_from_context,
-                                    owner=ws_user,
-                                ),
-                            )
-
-                        from dataclasses import asdict
-
-                        combined_tokens = {
-                            k: parallel_result.primary_tokens.get(k, 0) + parallel_result.secondary_tokens.get(k, 0)
-                            for k in set(list(parallel_result.primary_tokens) + list(parallel_result.secondary_tokens))
-                        }
-
-                        await websocket.send_json(
-                            {
-                                "type": "done",
-                                "full_response": full_response,
-                                "skill_name": intent,
-                                "duration_ms": parallel_result.duration_ms,
-                                "input_tokens": combined_tokens.get("input_tokens", 0),
-                                "output_tokens": combined_tokens.get("output_tokens", 0),
-                                "multi_skill": {
-                                    "skills": [intent, secondary_skill.name],
-                                    "conflicts": [asdict(c) for c in synthesis.conflicts],
-                                },
-                            }
-                        )
-
-                        last_mode = intent
-                        continue
-
-                    except Exception:
-                        logger.warning("Multi-skill execution failed, falling back to single-skill", exc_info=True)
-                        secondary_skill = None
-
-            try:
-                result = await _run_agent_ws(
-                    websocket,
-                    messages,
-                    effective_system,
-                    tool_defs,
-                    tool_map,
-                    write_tools,
-                    session_id,
-                    current_user=ws_user,
-                    mode=intent,
-                    turn_number=turn_counter,
-                    user_query=content,
-                    user_token=user_token,
-                )
-                # Unpack response + metadata tuple
-                if isinstance(result, tuple):
-                    full_response, turn_meta = result
-                else:
-                    full_response, turn_meta = result, {}
-                messages.append({"role": "assistant", "content": full_response})
-                _cap_messages(messages, get_settings().server.max_conversation_messages)
-
-                # Persist messages to chat history (single commit)
-                try:
-                    from ..chat_history import save_turn
-
-                    await _off_loop(save_turn, session_id, content, full_response, is_first_turn=(turn_counter == 1))
-                except Exception:
-                    logger.debug("Failed to persist chat messages", exc_info=True)
-
-                # Publish agent response to shared context bus
-                if full_response:
-                    source = "sre_agent" if last_mode == "sre" else "security_agent"
-                    await _off_loop(
-                        bus.publish,
-                        ContextEntry(
-                            source=source,
-                            category="user_resolution" if "resolved" in full_response.lower() else "diagnosis",
-                            summary=full_response[:200],
-                            details={"mode": last_mode, "full_length": len(full_response)},
-                            namespace=namespace_from_context,
-                            owner=ws_user,
-                        ),
-                    )
-
-                try:
-                    await websocket.send_json(
-                        {
-                            "type": "done",
-                            "full_response": full_response,
-                            "skill_name": last_mode,
-                            "tool_count": turn_meta.get("tool_count", 0),
-                            "duration_ms": turn_meta.get("duration_ms", 0),
-                            "input_tokens": turn_meta.get("input_tokens", 0),
-                            "output_tokens": turn_meta.get("output_tokens", 0),
-                        }
-                    )
-                except Exception:
-                    logger.debug("Client disconnected before done message (auto-agent)", exc_info=True)
-
-                # Record skill invocation for analytics (with tool/token data)
-                try:
-                    from ..skill_analytics import record_skill_invocation
-                    from ..skill_loader import get_skill as _get_skill_for_analytics
-
-                    _sk = _get_skill_for_analytics(last_mode)
-                    await _off_loop(
-                        record_skill_invocation,
-                        session_id=session_id,
-                        user_id=ws_user or "anonymous",
-                        skill_name=last_mode,
-                        skill_version=_sk.version if _sk else 0,
-                        query_summary=content[:200],
-                        tools_called=turn_meta.get("tools_called"),
-                        duration_ms=turn_meta.get("duration_ms", 0),
-                        input_tokens=turn_meta.get("input_tokens", 0),
-                        output_tokens=turn_meta.get("output_tokens", 0),
-                    )
-                except Exception:
-                    logger.debug("Failed to record skill invocation", exc_info=True)
-
-            except Exception as exc:
-                logger.exception("Agent error")
-                _rollback_turn(messages, turn_start)
-                detail, suggestions = _describe_agent_error(exc)
-                try:
-                    await websocket.send_json(
-                        {
-                            "type": "error",
-                            "message": detail,
-                            "category": "server",
-                            "suggestions": suggestions,
-                            "operation": "",
-                        }
-                    )
-                except Exception:
-                    logger.debug("Client disconnected before error message (auto-agent)", exc_info=True)
+            await chat.answer(data, content, turn_counter)
 
     except Exception:
         logger.exception("WebSocket error")
