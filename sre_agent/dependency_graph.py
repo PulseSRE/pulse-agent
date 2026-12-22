@@ -15,11 +15,14 @@ plan runtime (parallel branch isolation), investigation prompts.
 
 from __future__ import annotations
 
+import functools
 import logging
 import time
 import types
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Any
 
 logger = logging.getLogger("pulse_agent.dependency_graph")
 
@@ -45,6 +48,31 @@ class ResourceEdge:
 
 def _resource_key(kind: str, namespace: str, name: str) -> str:
     return f"{kind}/{namespace}/{name}"
+
+
+def _items(list_call: Callable[[], Any]) -> list:
+    """The objects a list call returns, or none when it is refused or fails."""
+    from .errors import ToolError
+    from .k8s_client import safe
+
+    result = safe(list_call)
+    return [] if isinstance(result, ToolError) else result.items
+
+
+def _optional(api: str):
+    """A loader for an API a cluster may not have: its failure leaves the rest of the graph."""
+
+    def wrap(load):
+        @functools.wraps(load)
+        def run(self) -> None:
+            try:
+                load(self)
+            except Exception:
+                logger.debug("%s unavailable for topology", api, exc_info=True)
+
+        return run
+
+    return wrap
 
 
 class DependencyGraph:
@@ -127,233 +155,195 @@ class DependencyGraph:
         self._reverse.clear()
 
     def refresh_from_cluster(self) -> None:
-        """Refresh the graph from live K8s API data."""
+        """Refresh the graph from live K8s API data.
+
+        Built aside and swapped in whole: readers (topology, blast radius) never
+        see a half-filled graph, and a refresh that fails keeps the last one.
+        """
+        fresh = DependencyGraph()
         try:
-            from .errors import ToolError
-            from .k8s_client import (
-                get_apps_client,
-                get_autoscaling_client,
-                get_batch_client,
-                get_core_client,
-                get_custom_client,
-                get_networking_client,
-                safe,
-            )
-
-            self.clear()
-            core = get_core_client()
-            apps = get_apps_client()
-            custom = get_custom_client()
-
-            # Deployments
-            deploys = safe(lambda: apps.list_deployment_for_all_namespaces())
-            if not isinstance(deploys, ToolError):
-                for d in deploys.items:
-                    ns = d.metadata.namespace
-                    name = d.metadata.name
-                    labels = dict(d.metadata.labels or {})
-                    self.add_node("Deployment", ns, name, labels)
-
-            # StatefulSets
-            statefulsets = safe(lambda: apps.list_stateful_set_for_all_namespaces())
-            if not isinstance(statefulsets, ToolError):
-                for ss in statefulsets.items:
-                    self.add_node(
-                        "StatefulSet", ss.metadata.namespace, ss.metadata.name, dict(ss.metadata.labels or {})
-                    )
-
-            # ReplicaSets (explicit — ownerReferences link to Deployment)
-            replicasets = safe(lambda: apps.list_replica_set_for_all_namespaces())
-            if not isinstance(replicasets, ToolError):
-                for rs in replicasets.items:
-                    ns = rs.metadata.namespace
-                    rs_key = self.add_node("ReplicaSet", ns, rs.metadata.name, dict(rs.metadata.labels or {}))
-                    for ref in rs.metadata.owner_references or []:
-                        owner_key = _resource_key(ref.kind, ns, ref.name)
-                        if owner_key not in self._nodes:
-                            self.add_node(ref.kind, ns, ref.name)
-                        self.add_edge(owner_key, rs_key, "owns")
-
-            # DaemonSets
-            daemonsets = safe(lambda: apps.list_daemon_set_for_all_namespaces())
-            if not isinstance(daemonsets, ToolError):
-                for ds in daemonsets.items:
-                    self.add_node("DaemonSet", ds.metadata.namespace, ds.metadata.name, dict(ds.metadata.labels or {}))
-
-            # Jobs
-            try:
-                batch = get_batch_client()
-                jobs = safe(lambda: batch.list_job_for_all_namespaces())
-                if not isinstance(jobs, ToolError):
-                    for j in jobs.items:
-                        ns = j.metadata.namespace
-                        job_key = self.add_node("Job", ns, j.metadata.name, dict(j.metadata.labels or {}))
-                        for ref in j.metadata.owner_references or []:
-                            owner_key = _resource_key(ref.kind, ns, ref.name)
-                            if owner_key not in self._nodes:
-                                self.add_node(ref.kind, ns, ref.name)
-                            self.add_edge(owner_key, job_key, "owns")
-
-                # CronJobs
-                cronjobs = safe(lambda: batch.list_cron_job_for_all_namespaces())
-                if not isinstance(cronjobs, ToolError):
-                    for cj in cronjobs.items:
-                        self.add_node(
-                            "CronJob", cj.metadata.namespace, cj.metadata.name, dict(cj.metadata.labels or {})
-                        )
-            except Exception:
-                logger.debug("Batch API unavailable for topology", exc_info=True)
-
-            # Pods with owner references
-            pods = safe(lambda: core.list_pod_for_all_namespaces())
-            if not isinstance(pods, ToolError):
-                for p in pods.items:
-                    ns = p.metadata.namespace
-                    name = p.metadata.name
-                    labels = dict(p.metadata.labels or {})
-                    pod_key = self.add_node("Pod", ns, name, labels)
-
-                    # Owner references (handles Deployment, ReplicaSet, StatefulSet, DaemonSet, Job, etc.)
-                    for ref in p.metadata.owner_references or []:
-                        owner_ns = "" if ref.kind == "Node" else ns
-                        owner_key = _resource_key(ref.kind, owner_ns, ref.name)
-                        if owner_key not in self._nodes:
-                            self.add_node(ref.kind, owner_ns, ref.name)
-                        self.add_edge(owner_key, pod_key, "owns")
-
-                    # Volume mounts → PVC, ConfigMap, Secret
-                    for vol in p.spec.volumes or []:
-                        if vol.persistent_volume_claim:
-                            pvc_key = self.add_node("PVC", ns, vol.persistent_volume_claim.claim_name)
-                            self.add_edge(pod_key, pvc_key, "mounts")
-                        if vol.config_map:
-                            cm_key = self.add_node("ConfigMap", ns, vol.config_map.name)
-                            self.add_edge(pod_key, cm_key, "references")
-                        if vol.secret:
-                            sec_key = self.add_node("Secret", ns, vol.secret.secret_name)
-                            self.add_edge(pod_key, sec_key, "references")
-
-                    # ServiceAccount
-                    sa_name = getattr(p.spec, "service_account_name", None)
-                    if sa_name:
-                        sa_key = self.add_node("ServiceAccount", ns, sa_name)
-                        self.add_edge(pod_key, sa_key, "uses")
-
-            # Services → pod selectors
-            services = safe(lambda: core.list_service_for_all_namespaces())
-            if not isinstance(services, ToolError):
-                for svc in services.items:
-                    ns = svc.metadata.namespace
-                    name = svc.metadata.name
-                    svc_key = self.add_node("Service", ns, name)
-                    selector = svc.spec.selector or {}
-                    for pod_key, node in self._nodes.items():
-                        if node.kind == "Pod" and node.namespace == ns:
-                            if all(node.labels.get(k) == v for k, v in selector.items()):
-                                self.add_edge(svc_key, pod_key, "selects")
-
-            # Ingresses → Service backends
-            try:
-                networking = get_networking_client()
-                ingresses = safe(lambda: networking.list_ingress_for_all_namespaces())
-                if not isinstance(ingresses, ToolError):
-                    for ing in ingresses.items:
-                        ns = ing.metadata.namespace
-                        ing_key = self.add_node("Ingress", ns, ing.metadata.name)
-                        for rule in ing.spec.rules or []:
-                            if rule.http:
-                                for path in rule.http.paths or []:
-                                    backend = getattr(path, "backend", None)
-                                    if backend and backend.service:
-                                        svc_key = _resource_key("Service", ns, backend.service.name)
-                                        if svc_key in self._nodes:
-                                            self.add_edge(ing_key, svc_key, "routes_to")
-
-                # NetworkPolicies → pod selectors
-                netpols = safe(lambda: networking.list_network_policy_for_all_namespaces())
-                if not isinstance(netpols, ToolError):
-                    for np in netpols.items:
-                        ns = np.metadata.namespace
-                        np_key = self.add_node("NetworkPolicy", ns, np.metadata.name)
-                        selector = (np.spec.pod_selector.match_labels or {}) if np.spec.pod_selector else {}
-                        for pod_key, node in self._nodes.items():
-                            if node.kind == "Pod" and node.namespace == ns:
-                                if all(node.labels.get(k) == v for k, v in selector.items()):
-                                    self.add_edge(np_key, pod_key, "applies_to")
-            except Exception:
-                logger.debug("Networking API unavailable for topology", exc_info=True)
-
-            # OpenShift Routes → Service backends
-            try:
-                routes = safe(lambda: custom.list_cluster_custom_object("route.openshift.io", "v1", "routes"))
-                if not isinstance(routes, ToolError):
-                    for r in routes.get("items", []):
-                        ns = r["metadata"]["namespace"]
-                        route_key = self.add_node("Route", ns, r["metadata"]["name"])
-                        svc_name = r.get("spec", {}).get("to", {}).get("name", "")
-                        if svc_name:
-                            svc_key = _resource_key("Service", ns, svc_name)
-                            if svc_key in self._nodes:
-                                self.add_edge(route_key, svc_key, "routes_to")
-            except Exception:
-                logger.debug("OpenShift Route API unavailable", exc_info=True)
-
-            # HPAs → scale targets
-            try:
-                autoscaling = get_autoscaling_client()
-                hpas = safe(lambda: autoscaling.list_horizontal_pod_autoscaler_for_all_namespaces())
-                if not isinstance(hpas, ToolError):
-                    for hpa in hpas.items:
-                        ns = hpa.metadata.namespace
-                        hpa_key = self.add_node("HPA", ns, hpa.metadata.name)
-                        ref = hpa.spec.scale_target_ref
-                        if ref:
-                            target_key = _resource_key(ref.kind, ns, ref.name)
-                            if target_key in self._nodes:
-                                self.add_edge(hpa_key, target_key, "scales")
-            except Exception:
-                logger.debug("Autoscaling API unavailable for topology", exc_info=True)
-
-            # Helm releases (stored as Secrets with owner=helm label)
-            try:
-                secrets = safe(lambda: core.list_secret_for_all_namespaces(label_selector="owner=helm"))
-                if not isinstance(secrets, ToolError):
-                    for s in secrets.items:
-                        labels = dict(s.metadata.labels or {})
-                        release_name = labels.get("name", "")
-                        if release_name and labels.get("status") == "deployed":
-                            ns = s.metadata.namespace
-                            helm_key = self.add_node("HelmRelease", ns, release_name, labels)
-                            for node_key, node in self._nodes.items():
-                                if (
-                                    node.namespace == ns
-                                    and node.labels.get("app.kubernetes.io/instance") == release_name
-                                ):
-                                    self.add_edge(helm_key, node_key, "manages")
-            except Exception:
-                logger.debug("Helm release discovery unavailable", exc_info=True)
-
-            # Nodes
-            nodes = safe(lambda: core.list_node())
-            if not isinstance(nodes, ToolError):
-                for n in nodes.items:
-                    self.add_node("Node", "", n.metadata.name, dict(n.metadata.labels or {}))
-
-            # Node → Pod scheduling (pod.spec.nodeName)
-            if not isinstance(pods, ToolError):
-                for p in pods.items:
-                    node_name = getattr(p.spec, "node_name", None)
-                    if node_name:
-                        node_key = _resource_key("Node", "", node_name)
-                        pod_key = _resource_key("Pod", p.metadata.namespace, p.metadata.name)
-                        if node_key in self._nodes and pod_key in self._nodes:
-                            self.add_edge(node_key, pod_key, "schedules")
-
-            self._last_refresh = time.time()
-            logger.info("Dependency graph refreshed: %d nodes, %d edges", self.node_count, self.edge_count)
-
+            fresh._load_workloads()
+            fresh._load_batch()
+            pods = fresh._load_pods()
+            fresh._load_services()
+            fresh._load_networking()
+            fresh._load_routes()
+            fresh._load_hpas()
+            fresh._load_helm_releases()
+            fresh._load_nodes(pods)
         except Exception:
             logger.debug("Failed to refresh dependency graph", exc_info=True)
+            return
+        self._nodes, self._edges = fresh._nodes, fresh._edges
+        self._adjacency, self._reverse = fresh._adjacency, fresh._reverse
+        self._last_refresh = time.time()
+        logger.info("Dependency graph refreshed: %d nodes, %d edges", self.node_count, self.edge_count)
+
+    def _add_object(self, kind: str, obj, *, owners: bool = False) -> str:
+        """Add an API object as a node, and an "owns" edge from each owner if asked."""
+        ns = obj.metadata.namespace
+        key = self.add_node(kind, ns, obj.metadata.name, dict(obj.metadata.labels or {}))
+        for ref in (obj.metadata.owner_references or []) if owners else []:
+            owner_ns = "" if ref.kind == "Node" else ns
+            owner_key = _resource_key(ref.kind, owner_ns, ref.name)
+            if owner_key not in self._nodes:
+                self.add_node(ref.kind, owner_ns, ref.name)
+            self.add_edge(owner_key, key, "owns")
+        return key
+
+    def _link_if_present(self, source: str, kind: str, namespace: str, name: str, relationship: str) -> None:
+        target = _resource_key(kind, namespace, name)
+        if target in self._nodes:
+            self.add_edge(source, target, relationship)
+
+    def _pods_by_namespace(self) -> dict[str, list[tuple[str, ResourceNode]]]:
+        pods: dict[str, list[tuple[str, ResourceNode]]] = {}
+        for key, node in self._nodes.items():
+            if node.kind == "Pod":
+                pods.setdefault(node.namespace, []).append((key, node))
+        return pods
+
+    def _load_workloads(self) -> None:
+        from .k8s_client import get_apps_client
+
+        apps = get_apps_client()
+        for d in _items(apps.list_deployment_for_all_namespaces):
+            self._add_object("Deployment", d)
+        for ss in _items(apps.list_stateful_set_for_all_namespaces):
+            self._add_object("StatefulSet", ss)
+        # ReplicaSets (explicit — ownerReferences link to Deployment)
+        for rs in _items(apps.list_replica_set_for_all_namespaces):
+            self._add_object("ReplicaSet", rs, owners=True)
+        for ds in _items(apps.list_daemon_set_for_all_namespaces):
+            self._add_object("DaemonSet", ds)
+
+    @_optional("Batch API")
+    def _load_batch(self) -> None:
+        from .k8s_client import get_batch_client
+
+        batch = get_batch_client()
+        for job in _items(batch.list_job_for_all_namespaces):
+            self._add_object("Job", job, owners=True)
+        for cj in _items(batch.list_cron_job_for_all_namespaces):
+            self._add_object("CronJob", cj)
+
+    def _load_pods(self) -> list:
+        from .k8s_client import get_core_client
+
+        pods = _items(get_core_client().list_pod_for_all_namespaces)
+        for p in pods:
+            ns = p.metadata.namespace
+            pod_key = self._add_object("Pod", p, owners=True)
+
+            # Volume mounts → PVC, ConfigMap, Secret
+            for vol in p.spec.volumes or []:
+                if vol.persistent_volume_claim:
+                    pvc_key = self.add_node("PVC", ns, vol.persistent_volume_claim.claim_name)
+                    self.add_edge(pod_key, pvc_key, "mounts")
+                if vol.config_map:
+                    self.add_edge(pod_key, self.add_node("ConfigMap", ns, vol.config_map.name), "references")
+                if vol.secret:
+                    self.add_edge(pod_key, self.add_node("Secret", ns, vol.secret.secret_name), "references")
+
+            sa_name = getattr(p.spec, "service_account_name", None)
+            if sa_name:
+                self.add_edge(pod_key, self.add_node("ServiceAccount", ns, sa_name), "uses")
+        return pods
+
+    def _load_services(self) -> None:
+        """Services → the pods they select."""
+        from .k8s_client import get_core_client
+
+        pods = self._pods_by_namespace()
+        for svc in _items(get_core_client().list_service_for_all_namespaces):
+            ns = svc.metadata.namespace
+            svc_key = self.add_node("Service", ns, svc.metadata.name)
+            self._link_selected(svc_key, svc.spec.selector or {}, pods.get(ns, []), "selects")
+
+    def _link_selected(
+        self, source: str, selector: dict, pods: list[tuple[str, ResourceNode]], relationship: str
+    ) -> None:
+        for pod_key, node in pods:
+            if all(node.labels.get(k) == v for k, v in selector.items()):
+                self.add_edge(source, pod_key, relationship)
+
+    @_optional("Networking API")
+    def _load_networking(self) -> None:
+        """Ingresses → Service backends, NetworkPolicies → the pods they apply to."""
+        from .k8s_client import get_networking_client
+
+        networking = get_networking_client()
+        for ing in _items(networking.list_ingress_for_all_namespaces):
+            ns = ing.metadata.namespace
+            ing_key = self.add_node("Ingress", ns, ing.metadata.name)
+            paths = [path for rule in ing.spec.rules or [] if rule.http for path in rule.http.paths or []]
+            for path in paths:
+                backend = getattr(path, "backend", None)
+                if backend and backend.service:
+                    self._link_if_present(ing_key, "Service", ns, backend.service.name, "routes_to")
+
+        pods = self._pods_by_namespace()
+        for np in _items(networking.list_network_policy_for_all_namespaces):
+            ns = np.metadata.namespace
+            np_key = self.add_node("NetworkPolicy", ns, np.metadata.name)
+            selector = (np.spec.pod_selector.match_labels or {}) if np.spec.pod_selector else {}
+            self._link_selected(np_key, selector, pods.get(ns, []), "applies_to")
+
+    @_optional("OpenShift Route API")
+    def _load_routes(self) -> None:
+        from .errors import ToolError
+        from .k8s_client import get_custom_client, safe
+
+        custom = get_custom_client()
+        routes = safe(lambda: custom.list_cluster_custom_object("route.openshift.io", "v1", "routes"))
+        if isinstance(routes, ToolError):
+            return
+        for r in routes.get("items", []):
+            ns = r["metadata"]["namespace"]
+            route_key = self.add_node("Route", ns, r["metadata"]["name"])
+            svc_name = r.get("spec", {}).get("to", {}).get("name", "")
+            if svc_name:
+                self._link_if_present(route_key, "Service", ns, svc_name, "routes_to")
+
+    @_optional("Autoscaling API")
+    def _load_hpas(self) -> None:
+        """HPAs → their scale targets."""
+        from .k8s_client import get_autoscaling_client
+
+        for hpa in _items(get_autoscaling_client().list_horizontal_pod_autoscaler_for_all_namespaces):
+            ns = hpa.metadata.namespace
+            hpa_key = self.add_node("HPA", ns, hpa.metadata.name)
+            ref = hpa.spec.scale_target_ref
+            if ref:
+                self._link_if_present(hpa_key, ref.kind, ns, ref.name, "scales")
+
+    @_optional("Helm release discovery")
+    def _load_helm_releases(self) -> None:
+        """Helm releases (stored as Secrets with owner=helm label) → what they manage."""
+        from .k8s_client import get_core_client
+
+        core = get_core_client()
+        for s in _items(lambda: core.list_secret_for_all_namespaces(label_selector="owner=helm")):
+            labels = dict(s.metadata.labels or {})
+            release_name = labels.get("name", "")
+            if not release_name or labels.get("status") != "deployed":
+                continue
+            ns = s.metadata.namespace
+            helm_key = self.add_node("HelmRelease", ns, release_name, labels)
+            for node_key, node in self._nodes.items():
+                if node.namespace == ns and node.labels.get("app.kubernetes.io/instance") == release_name:
+                    self.add_edge(helm_key, node_key, "manages")
+
+    def _load_nodes(self, pods: list) -> None:
+        """Cluster nodes → the pods scheduled on them."""
+        from .k8s_client import get_core_client
+
+        for n in _items(get_core_client().list_node):
+            self.add_node("Node", "", n.metadata.name, dict(n.metadata.labels or {}))
+        for p in pods:
+            node_key = _resource_key("Node", "", getattr(p.spec, "node_name", None) or "")
+            if node_key in self._nodes:
+                self._link_if_present(node_key, "Pod", p.metadata.namespace, p.metadata.name, "schedules")
 
     def summary(self) -> dict:
         """Return a summary of the graph for analytics."""

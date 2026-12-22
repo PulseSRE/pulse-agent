@@ -42,9 +42,24 @@ def test_forwarded_username_without_token_does_not_trigger_migration():
         migrate.assert_not_called()
 
 
-def test_forwarded_username_migrates_exact_token_hash():
+def test_view_migration_runs_once_per_token(monkeypatch):
+    from sre_agent.api import auth
+
+    monkeypatch.setattr(auth, "_migrated_owners", set())
+    with patch("sre_agent.db.migrate_view_ownership", side_effect=[RuntimeError("db down"), 0, 0]) as migrate:
+        # A failure is tried again; a success is not.
+        for _ in range(4):
+            auth._get_current_user(x_forwarded_user="alice", x_forwarded_access_token="t1")
+        assert migrate.call_count == 2
+        auth._get_current_user(x_forwarded_user="alice", x_forwarded_access_token="t2")
+        assert migrate.call_count == 3
+
+
+def test_forwarded_username_migrates_exact_token_hash(monkeypatch):
+    from sre_agent.api import auth
     from sre_agent.api.auth import _get_current_user
 
+    monkeypatch.setattr(auth, "_migrated_owners", set())
     with patch("sre_agent.db.migrate_view_ownership", return_value=0) as migrate:
         assert _get_current_user(x_forwarded_user="alice", x_forwarded_access_token="alice-token") == "alice"
         migrate.assert_called_once_with("alice", "user-" + hashlib.sha256(b"alice-token").hexdigest()[:16])

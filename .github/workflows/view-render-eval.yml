@@ -209,3 +209,21 @@ jobs:
           name: view-render-eval
           path: artifacts/view-render
           retention-days: 14
+
+  # A nightly nobody watches was red for weeks. One issue per outage: later
+  # failures comment on it.
+  notify-on-scheduled-failure:
+    needs: [render-eval]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Open or update the failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: "The View Render Eval is failing"
+          WORKFLOW: "View Render Eval"
+        run: bash scripts/report_scheduled_failure.sh
