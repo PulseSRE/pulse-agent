@@ -829,7 +829,12 @@ async def run_agent_streaming(
 
     from .credential_redaction import redact_credentials
     from .loop_budget import LoopBudget, compact_tool_results
+    from .thinking_blocks import drop_thinking, is_binding_error
     from .tool_images import drop_stale_images, result_content
+
+    # Thinking from earlier turns was produced under that turn's system prompt
+    # and tools. This turn has its own, so the API would refuse those blocks.
+    drop_thinking(messages)
 
     _agent_cfg = get_settings().agent
     budget = LoopBudget(
@@ -987,10 +992,15 @@ async def run_agent_streaming(
         # this list accumulating the turn's tool_use and tool_result blocks (see
         # the appends below), and rebinding it here silently cut them off.
         _compacted, _reclaimed = compact_tool_results(messages)
+        _rewritten = [i for i, (old, new) in enumerate(zip(messages, _compacted, strict=True)) if old is not new]
         if _reclaimed:
             messages[:] = _compacted
         # A screenshot the model already acted on is only history; keep the newest.
-        drop_stale_images(messages)
+        if drop_stale_images(messages):
+            _rewritten = [0]
+        # Thinking after a rewritten message no longer matches what preceded it.
+        if _rewritten:
+            drop_thinking(messages, start=_rewritten[0])
 
         max_retries = 3
         retry_delays = [1, 3, 8]
@@ -1062,6 +1072,11 @@ async def run_agent_streaming(
                 if retryable and status == 400 and "tool_use_id" in str(e):
                     logger.warning("Orphaned tool_result in history — stripping and retrying")
                     messages[:] = _strip_orphaned_tool_results(messages)
+                    continue
+                # A thinking block that does not fit this request, for a reason the
+                # drops above did not foresee. The turn works without it.
+                if retryable and is_binding_error(e) and drop_thinking(messages):
+                    logger.warning("API refused a saved thinking block; retrying without thinking history: %s", e)
                     continue
                 # A 4xx other than rate limiting is a bad request, not an outage:
                 # it says nothing about whether the API is reachable.
