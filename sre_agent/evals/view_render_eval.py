@@ -161,11 +161,49 @@ def _kinds(layout: list[dict]) -> list[str]:
     return out
 
 
+# What a person says to a plan they are happy with. create_dashboard waits for it
+# (agent #294), so a request answered with a plan saved nothing here.
+APPROVE_PLAN = "Looks good, build it."
+
+
+async def _one_turn(ws: Any, message: str, timeout: float) -> dict[str, Any]:
+    """Send one message and read events until the turn ends."""
+    turn: dict[str, Any] = {"prompt": message, "tools": [], "updated": False, "text": "", "error": "", "spec": None}
+    started = time.monotonic()
+    await ws.send(json.dumps({"type": "message", "content": message}))
+    while True:
+        remaining = timeout - (time.monotonic() - started)
+        if remaining <= 0:
+            turn["error"] = f"timed out after {timeout:.0f}s"
+            return turn
+        event = json.loads(await asyncio.wait_for(ws.recv(), timeout=remaining))
+        kind = event.get("type")
+        if kind == "view_spec":
+            turn["spec"] = event.get("spec")
+            turn["updated"] = True
+        elif kind == "view_updated":
+            turn["updated"] = True
+        elif kind == "tool_use":
+            turn["tools"].append(event.get("tool") or event.get("name", ""))
+        elif kind == "confirm_request":
+            # Building or editing a dashboard never needs a cluster write. Refuse and record it.
+            turn["tools"].append(f"CONFIRM:{event.get('tool', '')}")
+            await ws.send(json.dumps({"type": "confirm_response", "approved": False, "nonce": event.get("nonce", "")}))
+        elif kind == "error":
+            # The turn is over: the agent does not send "done" after an error.
+            turn["error"] = str(event.get("message", "error"))
+            return turn
+        elif kind == "done":
+            turn["text"] = event.get("full_response", "")
+            return turn
+
+
 async def ask_agent(agent_url: str, token: str, user: str, prompt: str | list[str], timeout: float) -> dict[str, Any]:
     """Run a conversation on one session; return the last view spec, tools used, per-turn results, any error.
 
     ``prompt`` may be a list: the first message builds a dashboard, later ones
-    edit it. A turn that saves or updates a view is marked ``updated``.
+    edit it. A turn that saves or updates a view is marked ``updated``. A turn
+    that only shows a plan is approved once, as part of the same turn.
     """
     import websockets
 
@@ -177,37 +215,13 @@ async def ask_agent(agent_url: str, token: str, user: str, prompt: str | list[st
     try:
         async with websockets.connect(url, additional_headers=headers, max_size=2**24, open_timeout=30) as ws:
             for message in prompts:
-                turn: dict[str, Any] = {"prompt": message, "tools": [], "updated": False, "text": "", "error": ""}
+                turn = await _one_turn(ws, message, timeout)
+                if "plan_dashboard" in turn["tools"] and not turn["updated"] and not turn["error"]:
+                    built = await _one_turn(ws, APPROVE_PLAN, timeout)
+                    turn = {**built, "prompt": message, "tools": turn["tools"] + built["tools"]}
+                spec = turn.pop("spec")
+                result["spec"] = spec or result["spec"]
                 result["turns"].append(turn)
-                turn_started = time.monotonic()
-                await ws.send(json.dumps({"type": "message", "content": message}))
-                while True:
-                    remaining = timeout - (time.monotonic() - turn_started)
-                    if remaining <= 0:
-                        turn["error"] = f"timed out after {timeout:.0f}s"
-                        break
-                    event = json.loads(await asyncio.wait_for(ws.recv(), timeout=remaining))
-                    kind = event.get("type")
-                    if kind == "view_spec":
-                        result["spec"] = event.get("spec")
-                        turn["updated"] = True
-                    elif kind == "view_updated":
-                        turn["updated"] = True
-                    elif kind == "tool_use":
-                        turn["tools"].append(event.get("tool") or event.get("name", ""))
-                    elif kind == "confirm_request":
-                        # Building or editing a dashboard never needs a cluster write. Refuse and record it.
-                        turn["tools"].append(f"CONFIRM:{event.get('tool', '')}")
-                        await ws.send(
-                            json.dumps({"type": "confirm_response", "approved": False, "nonce": event.get("nonce", "")})
-                        )
-                    elif kind == "error":
-                        # The turn is over: the agent does not send "done" after an error.
-                        turn["error"] = str(event.get("message", "error"))
-                        break
-                    elif kind == "done":
-                        turn["text"] = event.get("full_response", "")
-                        break
                 result["tools"].extend(turn["tools"])
                 result["text"] = turn["text"]
                 if turn["error"]:
@@ -353,7 +367,7 @@ def judge_screenshot(image: Path, prompt: str, kinds: list[str], model: str, sam
     ]
     runs = []
     for _ in range(max(1, samples)):
-        resp = client.messages.create(model=model, max_tokens=800, messages=[{"role": "user", "content": content}])
+        resp = client.messages.create(model=model, max_tokens=2000, messages=[{"role": "user", "content": content}])
         runs.append(_parse_json("".join(b.text for b in resp.content if getattr(b, "type", "") == "text")))
     good = [r for r in runs if "error" not in r]
     if not good:

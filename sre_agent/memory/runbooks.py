@@ -34,7 +34,8 @@ def extract_runbook(store: IncidentStore, incident_id: int, name: str | None = N
         parts.append("runbook")
         name = "-".join(parts) or f"runbook-{incident_id}"
 
-    description = f'Learned from: "{incident["query"][:120]}"'
+    # A runbook is shared; the question someone asked in their own chat is not.
+    description = f'Learned from: "{incident["query"][:120]}"' if not incident["owner"] else "Learned from a chat"
 
     trigger_kws = incident["query_keywords"]
     if incident["error_type"]:

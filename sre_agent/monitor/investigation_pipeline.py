@@ -185,6 +185,14 @@ def diagnosing_output(template, outputs: dict):
     return named or next(reversed(list(outputs.values())))
 
 
+def _has_diagnosis(template, outputs: dict) -> bool:
+    """Whether a phase that owes the root cause finished."""
+    owing = [p.id for p in getattr(template, "phases", None) or [] if "root_cause" in (p.produces or [])]
+    if not owing:
+        return True
+    return any(outputs[i].status in ("complete", "partial") for i in owing if i in outputs)
+
+
 def outcome_from_plan(template, result) -> InvestigationOutcome:
     """A finished plan's diagnosis, evidence and confidence."""
     plan_id = str(getattr(template, "id", "") or "")
@@ -192,6 +200,14 @@ def outcome_from_plan(template, result) -> InvestigationOutcome:
     if not outputs:
         return failed_outcome("plan", "The plan produced no phase output", plan_id=plan_id)
     lead = diagnosing_output(template, outputs)
+    # A plan whose diagnosing phase never ran, or failed (the model API refused
+    # the key, say), has diagnosed nothing. Its result status is "partial",
+    # which was reported as completed: a green badge over an error message, a
+    # postmortem of the error, and a health check that saw no failures.
+    failed_phase = next((o for o in outputs.values() if o.status == "failed"), None)
+    if failed_phase is not None and (lead.status == "failed" or not _has_diagnosis(template, outputs)):
+        error = failed_phase.evidence_summary or f"Phase '{failed_phase.phase_id}' failed"
+        return failed_outcome("plan", error[:1000], plan_id=plan_id)
     findings = lead.findings if isinstance(lead.findings, dict) else {}
     cause = _clean_cause(findings.get("root_cause") or findings.get("suspected_cause"))
     remediation = outputs.get("remediate") or outputs.get("remediation")
@@ -325,6 +341,7 @@ async def investigate(
                 {"type": "skill_activity", "skill_name": "", "status": "idle", "timestamp": int(time.time() * 1000)}
             )
 
+    # failed_outcome carries no plan_result, so a failed plan leaves no postmortem.
     if template is not None and outcome.plan_result is not None:
         _save_postmortem(finding, template, outcome.plan_result)
     await complete_investigation(monitor, finding, outcome, attach_to_inbox=attach_to_inbox)

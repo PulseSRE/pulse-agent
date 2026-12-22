@@ -388,6 +388,7 @@ async def rest_log_counts(
 
     from fastapi.responses import JSONResponse
 
+    from ..errors import ToolError
     from ..k8s_client import get_core_client, read_pod_log, safe
     from ..k8s_tools.validators import _validate_k8s_namespace
 
@@ -410,15 +411,17 @@ async def rest_log_counts(
     with user_token_context(user_token):
         core = get_core_client()
 
-    pods_result = safe(
+    pods_result = await asyncio.to_thread(
+        safe,
         lambda: core.list_namespaced_pod(
             namespace,
             label_selector=label_selector or "",
             limit=20,
-        )
+        ),
     )
-    if isinstance(pods_result, str):
-        return {"counts": {}, "error": pods_result}
+    # safe() returns a ToolError, not a str, when the read is refused.
+    if isinstance(pods_result, (str, ToolError)):
+        return {"counts": {}, "error": str(pods_result)}
 
     compiled = re.compile(pattern) if pattern else None
 

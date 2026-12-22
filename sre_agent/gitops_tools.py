@@ -27,7 +27,7 @@ def check_argo_auto_sync(namespace: str, kind: str = "", name: str = "") -> str 
     try:
         apps = get_custom_client().list_cluster_custom_object(_ARGO_GROUP, _ARGO_VERSION, "applications")
     except ApiException:
-        return None  # ArgoCD not installed, safe to proceed
+        return None  # not installed, or not readable: see argo_unchecked_note
 
     for app in apps.get("items", []):
         spec = app.get("spec", {})
@@ -58,6 +58,41 @@ def check_argo_auto_sync(namespace: str, kind: str = "", name: str = "") -> str 
             return warning
 
     return None
+
+
+def argo_unchecked_note() -> str:
+    """A warning when Argo CD may manage a target but its applications cannot be read, else "".
+
+    ``check_argo_auto_sync`` answers None both when nothing manages the target
+    and when the caller may not list Applications. Someone who may edit a
+    Deployment often may not list those, and then got no warning at all.
+    """
+    from kubernetes import client as k8s
+    from kubernetes.config import ConfigException
+
+    try:
+        get_custom_client().list_cluster_custom_object(_ARGO_GROUP, _ARGO_VERSION, "applications", limit=1)
+        return ""
+    except ApiException as e:
+        if e.status == 404:
+            return ""
+        reason = "you may not list them" if e.status == 403 else f"HTTP {e.status}"
+    except ConfigException:
+        return ""  # no cluster at all: the write itself will say so
+    except Exception as e:
+        reason = type(e).__name__
+    # Without Argo CD a caller who lacks the permission is still answered 403,
+    # because access is checked first. Discovery is readable by everyone.
+    try:
+        groups = {g.name for g in k8s.ApisApi(get_core_client().api_client).get_api_versions().groups}
+        if _ARGO_GROUP not in groups:
+            return ""
+    except Exception:
+        logger.debug("API group discovery failed", exc_info=True)
+    return (
+        f"Could not check whether Argo CD manages this: its Applications could not be read ({reason}). "
+        "If it does, the next sync may revert this change."
+    )
 
 
 @beta_tool

@@ -1,6 +1,6 @@
 """Which Slack user is which OpenShift user, and their pending sign-in links.
 
-Two tables (migration 046):
+Two tables (migration 047):
 
 - ``slack_link_states``: one row per sign-in link Pulse sent. The link's
   secret is kept only as its SHA-256, bound to one Slack team and user, valid

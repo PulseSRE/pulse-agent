@@ -282,3 +282,56 @@ def test_calibration_measures_the_judge_against_a_person():
     }
     assert out["dimensions"]["integrity"]["within_one"] == 0.5  # the judge was 2 points generous on page a
     assert out["dimensions"]["integrity"]["judge_minus_human"] == 1.0
+
+
+class TestPlanFirst:
+    """The agent shows a plan and waits; the eval answers it as a person would."""
+
+    def _run(self, script: dict[str, list[dict]], prompts):
+        import asyncio
+
+        import websockets
+
+        heard: list[str] = []
+
+        async def agent(ws):
+            async for raw in ws:
+                text = json.loads(raw)["content"]
+                heard.append(text)
+                for event in script[text]:
+                    await ws.send(json.dumps(event))
+
+        async def go():
+            async with websockets.serve(agent, "127.0.0.1", 0) as server:
+                port = server.sockets[0].getsockname()[1]
+                return await vre.ask_agent(f"ws://127.0.0.1:{port}", "t", "u", prompts, timeout=5)
+
+        return asyncio.run(go()), heard
+
+    PLAN = ({"type": "tool_use", "tool": "plan_dashboard"}, {"type": "done", "full_response": "Here is the plan."})
+    BUILD = (
+        {"type": "tool_use", "tool": "create_dashboard"},
+        {"type": "view_spec", "spec": {"id": "cv-1"}},
+        {"type": "done", "full_response": "Built."},
+    )
+
+    def test_a_plan_is_approved_once_within_its_turn(self):
+        script = {
+            "show nodes": self.PLAN,
+            vre.APPROVE_PLAN: self.BUILD,
+            "drop the pods": ({"type": "view_updated"}, {"type": "done"}),
+        }
+        result, heard = self._run(script, ["show nodes", "drop the pods"])
+        assert heard == ["show nodes", vre.APPROVE_PLAN, "drop the pods"]
+        assert result["spec"] == {"id": "cv-1"}
+        assert [t["updated"] for t in result["turns"]] == [True, True]
+        assert result["turns"][0]["tools"] == ["plan_dashboard", "create_dashboard"]
+
+    def test_a_second_plan_is_not_approved_again(self):
+        result, heard = self._run({"show nodes": self.PLAN, vre.APPROVE_PLAN: self.PLAN}, "show nodes")
+        assert heard == ["show nodes", vre.APPROVE_PLAN]
+        assert result["spec"] is None
+
+    def test_a_dashboard_built_at_once_needs_no_approval(self):
+        _, heard = self._run({"show nodes": self.BUILD}, "show nodes")
+        assert heard == ["show nodes"]

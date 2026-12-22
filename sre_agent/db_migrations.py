@@ -442,7 +442,28 @@ def _migrate_045_inbox_activity(db: Database) -> None:
     db.executescript(INBOX_ACTIVITY_SCHEMA)
 
 
-def _migrate_046_slack_identities(db: Database) -> None:
+def _migrate_046_chat_memory_owner(db: Database) -> None:
+    """Whose chat each shared-context entry and remembered incident came from.
+
+    Chat reads the cluster with the person's own permissions, but what it learned
+    was offered to everyone. Existing chat rows have no recorded owner, so they
+    are given one nobody matches: kept for the statistics, never shown. Chat
+    turns are the incidents with a duration; the monitor stores none.
+    """
+    db.execute("ALTER TABLE context_entries ADD COLUMN IF NOT EXISTS owner TEXT NOT NULL DEFAULT ''")
+    db.execute("ALTER TABLE incidents ADD COLUMN IF NOT EXISTS owner TEXT NOT NULL DEFAULT ''")
+    db.execute(
+        "UPDATE context_entries SET owner = 'anonymous' WHERE category IN ('diagnosis', 'user_resolution') "
+        "AND source IN ('sre_agent', 'security_agent')"
+    )
+    db.execute("UPDATE incidents SET owner = 'anonymous' WHERE duration_seconds > 0")
+    db.execute(
+        "UPDATE runbooks SET description = 'Learned from a chat' WHERE source_incident_id IN "
+        "(SELECT id FROM incidents WHERE owner <> '')"
+    )
+
+
+def _migrate_047_slack_identities(db: Database) -> None:
     """Slack users signed in to OpenShift, and their pending sign-in links (docs/SLACK.md)."""
     from .db_schema import SLACK_IDENTITY_SCHEMA
 
@@ -687,5 +708,6 @@ MIGRATIONS = [
     (43, "rbac_history", _migrate_043_rbac_history),
     (44, "rbac_ledger_verify", _migrate_044_rbac_ledger_verify),
     (45, "inbox_activity", _migrate_045_inbox_activity),
-    (46, "slack_identities", _migrate_046_slack_identities),
+    (46, "chat_memory_owner", _migrate_046_chat_memory_owner),
+    (47, "slack_identities", _migrate_047_slack_identities),
 ]

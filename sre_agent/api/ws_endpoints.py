@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
+import functools
 import json
 import logging
 import re
 import time
 import uuid
+from collections.abc import Callable
+from typing import Any, TypeVar
 
 import structlog
 from fastapi import HTTPException, WebSocket, WebSocketDisconnect
@@ -35,6 +39,8 @@ _active_monitor_sessions: dict[str, MonitorClient] = {}
 _active_agent_count: int = 0
 
 logger = logging.getLogger("pulse_agent.api")
+
+_T = TypeVar("_T")
 
 
 def _is_turn_start(message: dict) -> bool:
@@ -134,271 +140,45 @@ from ..skill_router import is_continuation as _is_continuation
 _HARD_SWITCH_SEC = {"rbac", "scc", "vulnerability", "compliance", "privilege", "security audit"}
 
 
-async def websocket_agent(websocket: WebSocket, mode: str):
-    """WebSocket endpoint for agent chat.
+def _describe_agent_error(exc: Exception) -> tuple[str, list[str]]:
+    """What to tell the person when a turn failed, and what they can do.
 
-    Mode: 'sre' or 'security'
-
-    Client sends JSON messages:
-        {"type": "message", "content": "..."}
-        {"type": "confirm_response", "approved": true/false}
-        {"type": "clear"}
-
-    Server sends JSON messages:
-        {"type": "text_delta", "text": "..."}
-        {"type": "thinking_delta", "thinking": "..."}
-        {"type": "tool_use", "tool": "tool_name"}
-        {"type": "confirm_request", "tool": "...", "input": {...}}
-        {"type": "done", "full_response": "..."}
-        {"type": "error", "message": "..."}
+    Goes by the error's status, not by words in its text: a search for "rate"
+    called every message containing "generate" or "migrate" a rate limit.
     """
-    if mode == "monitor":
-        # Redirect to the dedicated monitor handler -- /ws/{mode} catches it
-        # before /ws/monitor due to registration order
-        await websocket_monitor(websocket)
-        return
-    if mode == "agent":
-        # Redirect to the auto-routing agent handler
-        await websocket_auto_agent(websocket)
-        return
-    if mode not in ("sre", "security", "view_designer"):
-        await websocket.close(code=4000, reason="Invalid mode. Use 'sre', 'security', 'view_designer', or 'agent'.")
-        return
-
-    # Token authentication -- mandatory unless explicitly disabled
-    client_token = _verify_ws_token(websocket)
-    if not client_token:
-        await websocket.close(4001, "Unauthorized")
-        return
-    if await _reject_without_user_token(websocket):
-        return
-
-    # Connection limit
-    if await _check_agent_limit(websocket):
-        return
-
-    await websocket.accept()
-    global _active_agent_count
-    _active_agent_count += 1
-    session_id = str(uuid.uuid4())
-    _ws_alive[session_id] = True
-    messages: list[dict] = []
-    # Rate limiting state
-    message_timestamps: list[float] = []
-
-    # Bind structured log context for this session
-    structlog.contextvars.bind_contextvars(session_id=session_id, endpoint="agent")
-
-    # Extract user OAuth token for forwarding to K8s API
-    user_token = extract_user_token(websocket.headers)
-
-    # Extract user identity for view tools
-    try:
-        ws_user = _get_current_user(
-            x_forwarded_access_token=websocket.headers.get("x-forwarded-access-token"),
-            x_forwarded_user=websocket.headers.get("x-forwarded-user"),
+    name = type(exc).__name__
+    text = str(exc)[:200]
+    status = getattr(exc, "status_code", None)
+    if "DefaultCredentialsError" in name or status == 401 or "credentials" in text.lower():
+        return (
+            "AI backend credentials are missing or invalid. Check ANTHROPIC_API_KEY or the Vertex AI service account.",
+            ["Verify the GCP service account key is mounted", "Or set ANTHROPIC_API_KEY as an alternative"],
         )
-    except HTTPException:
-        logger.warning("WebSocket session %s: no valid user token, view operations will be unavailable", session_id)
-        ws_user = "anonymous"
-
-    structlog.contextvars.bind_contextvars(user=ws_user)
-    from ..request_context import set_current_user
-
-    set_current_user(ws_user)
-
-    # Persist chat session
-    try:
-        from ..chat_history import create_session
-
-        create_session(session_id, ws_user, mode)
-    except Exception:
-        logger.debug("Failed to create chat session record", exc_info=True)
-
-    # Use skill-based config (delegates to build_orchestrated_config which tries skills first)
-    # Note: no query available at connection time — tool selection uses categories.
-    # Adaptive selection happens per-turn in the auto-agent handler.
-    config = build_orchestrated_config(mode)
-    system_prompt = config["system_prompt"]
-    tool_defs = config["tool_defs"]
-    tool_map = config["tool_map"]
-    write_tools = config["write_tools"]
-
-    # Message queue for incoming messages while agent is running
-    incoming: asyncio.Queue = asyncio.Queue()
-    _receive_loop = _make_receive_loop(websocket, session_id, messages, incoming)
-    receive_task = asyncio.create_task(_receive_loop())
-    turn_counter = 0
-
-    try:
-        while True:
-            data = await incoming.get()
-            if data is None:
-                break  # Client disconnected
-
-            msg_type = data.get("type")
-            if msg_type != "message":
-                continue
-
-            turn_counter += 1
-
-            # Rate limiting
-            now = time.time()
-            message_timestamps[:] = [t for t in message_timestamps if now - t < 60]
-            if len(message_timestamps) >= MAX_MESSAGES_PER_MINUTE:
-                await websocket.send_json({"type": "error", "message": "Rate limited. Max 10 messages per minute."})
-                continue
-            message_timestamps.append(now)
-
-            content = data.get("content", "").strip()
-            content = content[:8000]
-            if not content:
-                continue
-
-            # Fix common typos before tool selection
-            content = fix_typos(content)
-
-            # Fleet mode -- prefix content with fleet context
-            fleet_mode = data.get("fleet", False)
-            if fleet_mode:
-                from ..prompt_builder import FLEET_PREFIX
-
-                content = FLEET_PREFIX + "\n\n" + content
-
-            # Context from Pulse UI -- sanitize and prefix
-            ctx_prefix = _build_context_prefix(data)
-            if ctx_prefix:
-                content = ctx_prefix + content
-
-            turn_start = len(messages)
-            messages.append({"role": "user", "content": content})
-
-            style_hint = _apply_style_hint(data)
-
-            # Inject shared context from context bus
-            from ..context_bus import ContextEntry, get_context_bus
-
-            namespace_from_context = ""
-            ns_match = re.search(r"Namespace:\s*'?([a-zA-Z0-9\-._]+)'?", content)
-            if ns_match:
-                namespace_from_context = ns_match.group(1)
-            bus = get_context_bus()
-            shared_context = bus.build_context_prompt(namespace=namespace_from_context)
-            effective_system = system_prompt + style_hint
-            if shared_context:
-                effective_system = effective_system + "\n\n" + shared_context
-
-            # Inject relevant runbooks based on the user query
-            if mode == "sre":
-                try:
-                    from ..runbooks import select_runbooks
-
-                    effective_system += "\n\n" + select_runbooks(content)
-                except Exception:
-                    logger.debug("Runbook selection failed", exc_info=True)
-
-            try:
-                _result = await _run_agent_ws(
-                    websocket,
-                    messages,
-                    effective_system,
-                    tool_defs,
-                    tool_map,
-                    write_tools,
-                    session_id,
-                    current_user=ws_user,
-                    mode=mode,
-                    turn_number=turn_counter,
-                    user_query=content,
-                    user_token=user_token,
-                )
-                full_response = _result[0] if isinstance(_result, tuple) else _result
-                messages.append({"role": "assistant", "content": full_response})
-                # Cap conversation history to prevent unbounded memory growth
-                _cap_messages(messages, get_settings().server.max_conversation_messages)
-
-                # Persist messages to chat history (single commit)
-                try:
-                    from ..chat_history import save_turn
-
-                    save_turn(session_id, content, full_response, is_first_turn=(turn_counter == 1))
-                except Exception:
-                    logger.debug("Failed to persist chat messages", exc_info=True)
-
-                # Publish agent response to shared context bus
-                if full_response:
-                    bus.publish(
-                        ContextEntry(
-                            source="sre_agent" if mode == "sre" else "security_agent",
-                            category="user_resolution" if "resolved" in full_response.lower() else "diagnosis",
-                            summary=full_response[:200],
-                            details={"mode": mode, "full_length": len(full_response)},
-                            namespace=namespace_from_context,
-                        )
-                    )
-
-                try:
-                    await websocket.send_json(
-                        {
-                            "type": "done",
-                            "full_response": full_response,
-                        }
-                    )
-                except Exception:
-                    logger.debug("Client disconnected before done message", exc_info=True)
-            except Exception as exc:
-                logger.exception("Agent error")
-                _rollback_turn(messages, turn_start)
-                # Build a descriptive error message
-                err_type = type(exc).__name__
-                err_msg = str(exc)[:200]
-                if "DefaultCredentialsError" in err_type or "credentials" in err_msg.lower():
-                    detail = (
-                        "AI backend credentials not configured. Check ANTHROPIC_API_KEY or Vertex AI service account."
-                    )
-                    suggestions = [
-                        "Verify the GCP service account key is mounted",
-                        "Or set ANTHROPIC_API_KEY as an alternative",
-                    ]
-                elif "rate" in err_msg.lower() or "429" in err_msg:
-                    detail = "AI API rate limit reached. Please wait a moment and try again."
-                    suggestions = ["Wait 30 seconds before retrying"]
-                else:
-                    detail = f"Agent error: {err_type} — {err_msg}" if err_msg else f"Agent error: {err_type}"
-                    suggestions = ["Try again", "Check agent logs for details"]
-                try:
-                    await websocket.send_json(
-                        {
-                            "type": "error",
-                            "message": detail,
-                            "category": "server",
-                            "suggestions": suggestions,
-                            "operation": "",
-                        }
-                    )
-                except Exception:
-                    logger.debug("Client disconnected before error message", exc_info=True)
-
-    except Exception:
-        logger.exception("WebSocket error")
-    finally:
-        receive_task.cancel()
-        try:
-            await receive_task
-        except asyncio.CancelledError:
-            pass
-        # Cancel any pending confirmation future so agent thread unblocks immediately
-        future = _pending_confirms.pop(session_id, None)
-        if future and not future.done():
-            future.cancel()
-        _pending_nonces.pop(session_id, None)
-        _pending_timestamps.pop(session_id, None)
-        _ws_alive.pop(session_id, None)
-        _active_agent_count = max(0, _active_agent_count - 1)
-        structlog.contextvars.unbind_contextvars("session_id", "user", "endpoint")
+    if status == 429:
+        return "AI API rate limit reached. Please wait a moment and try again.", ["Wait 30 seconds before retrying"]
+    if "credit balance is too low" in text:
+        return "The AI account is out of API credits.", ["Add credits in the Anthropic Console, under Plans & Billing"]
+    return (f"Agent error: {name} — {text}" if text else f"Agent error: {name}"), [
+        "Try again",
+        "Check agent logs for details",
+    ]
 
 
-# -- /ws/agent: Auto-routing unified agent ---------------------------------
+async def _off_loop(fn: Callable[..., _T], *args: Any, **kwargs: Any) -> _T:
+    """Run a blocking call on a worker thread, keeping the context variables it sets.
+
+    The chat handler reads the database and the cluster several times per turn;
+    done on the event loop, one slow call froze every other session's stream.
+    ``asyncio.to_thread`` alone would lose what the call records for later
+    (routing stores its selection in a context variable).
+    """
+    context = contextvars.copy_context()
+    result = await asyncio.get_running_loop().run_in_executor(None, functools.partial(context.run, fn, *args, **kwargs))
+    current = contextvars.copy_context()
+    for var, value in context.items():
+        if var not in current or current[var] is not value:
+            var.set(value)
+    return result
 
 
 async def websocket_auto_agent(websocket: WebSocket):
@@ -428,7 +208,8 @@ async def websocket_auto_agent(websocket: WebSocket):
 
     # Extract user identity for view tools
     try:
-        ws_user = _get_current_user(
+        ws_user = await _off_loop(
+            _get_current_user,
             x_forwarded_access_token=websocket.headers.get("x-forwarded-access-token"),
             x_forwarded_user=websocket.headers.get("x-forwarded-user"),
         )
@@ -445,7 +226,7 @@ async def websocket_auto_agent(websocket: WebSocket):
     try:
         from ..chat_history import create_session
 
-        create_session(session_id, ws_user, "auto")
+        await _off_loop(create_session, session_id, ws_user, "auto")
     except Exception:
         logger.debug("Failed to create chat session record", exc_info=True)
 
@@ -496,14 +277,14 @@ async def websocket_auto_agent(websocket: WebSocket):
             try:
                 from ..skill_loader import classify_query, classify_query_multi
 
-                skill, secondary_skill = classify_query_multi(content)
+                skill, secondary_skill = await _off_loop(classify_query_multi, content)
                 intent = skill.name
                 is_strong = True
             except Exception:
                 try:
                     from ..skill_loader import classify_query
 
-                    skill = classify_query(content)
+                    skill = await _off_loop(classify_query, content)
                     intent = skill.name
                     is_strong = True
                 except Exception:
@@ -573,7 +354,7 @@ async def websocket_auto_agent(websocket: WebSocket):
                 except Exception:
                     logger.debug("Skill handoff check failed", exc_info=True)
 
-            config = build_orchestrated_config(intent, query=content)
+            config = await _off_loop(build_orchestrated_config, intent, query=content)
             last_mode = intent
             logger.info("Auto-agent classified intent=%s strong=%s for session=%s", intent, is_strong, session_id)
 
@@ -600,7 +381,7 @@ async def websocket_auto_agent(websocket: WebSocket):
             if ns_match:
                 namespace_from_context = ns_match.group(1)
             bus = get_context_bus()
-            shared_context = bus.build_context_prompt(namespace=namespace_from_context)
+            shared_context = await _off_loop(bus.build_context_prompt, namespace=namespace_from_context, viewer=ws_user)
 
             # Use prompt builder for unified assembly
             try:
@@ -688,8 +469,12 @@ async def websocket_auto_agent(websocket: WebSocket):
                             full_response = "Both skills returned empty results. Please try rephrasing your query."
                             messages.append({"role": "assistant", "content": full_response})
                             _cap_messages(messages, get_settings().server.max_conversation_messages)
-                            _persist_multi_skill_turn(
-                                session_id, content, full_response, is_first_turn=(turn_counter == 1)
+                            await _off_loop(
+                                _persist_multi_skill_turn,
+                                session_id,
+                                content,
+                                full_response,
+                                is_first_turn=(turn_counter == 1),
                             )
                             await websocket.send_json({"type": "text_delta", "text": full_response})
                             await websocket.send_json(
@@ -707,8 +492,12 @@ async def websocket_auto_agent(websocket: WebSocket):
                             full_response = f"*Note: {empty_skill} skill did not return results.*\n\n{active_output}"
                             messages.append({"role": "assistant", "content": full_response})
                             _cap_messages(messages, get_settings().server.max_conversation_messages)
-                            _persist_multi_skill_turn(
-                                session_id, content, full_response, is_first_turn=(turn_counter == 1)
+                            await _off_loop(
+                                _persist_multi_skill_turn,
+                                session_id,
+                                content,
+                                full_response,
+                                is_first_turn=(turn_counter == 1),
                             )
                             await websocket.send_json({"type": "text_delta", "text": full_response})
                             await websocket.send_json(
@@ -745,7 +534,13 @@ async def websocket_auto_agent(websocket: WebSocket):
                         full_response = synthesis.unified_response
                         messages.append({"role": "assistant", "content": full_response})
                         _cap_messages(messages, get_settings().server.max_conversation_messages)
-                        _persist_multi_skill_turn(session_id, content, full_response, is_first_turn=(turn_counter == 1))
+                        await _off_loop(
+                            _persist_multi_skill_turn,
+                            session_id,
+                            content,
+                            full_response,
+                            is_first_turn=(turn_counter == 1),
+                        )
 
                         # Forward buffered components from both skills
                         for comp in parallel_result.primary_components + parallel_result.secondary_components:
@@ -755,24 +550,28 @@ async def websocket_auto_agent(websocket: WebSocket):
                                 logger.debug("Client disconnected during component forward", exc_info=True)
 
                         if parallel_result.primary_output:
-                            bus.publish(
+                            await _off_loop(
+                                bus.publish,
                                 ContextEntry(
                                     source="sre_agent",
                                     category="diagnosis",
                                     summary=parallel_result.primary_output[:200],
                                     details={"mode": intent},
                                     namespace=namespace_from_context,
-                                )
+                                    owner=ws_user,
+                                ),
                             )
                         if parallel_result.secondary_output:
-                            bus.publish(
+                            await _off_loop(
+                                bus.publish,
                                 ContextEntry(
                                     source="security_agent" if secondary_skill.name == "security" else "sre_agent",
                                     category="diagnosis",
                                     summary=parallel_result.secondary_output[:200],
                                     details={"mode": secondary_skill.name},
                                     namespace=namespace_from_context,
-                                )
+                                    owner=ws_user,
+                                ),
                             )
 
                         from dataclasses import asdict
@@ -831,21 +630,23 @@ async def websocket_auto_agent(websocket: WebSocket):
                 try:
                     from ..chat_history import save_turn
 
-                    save_turn(session_id, content, full_response, is_first_turn=(turn_counter == 1))
+                    await _off_loop(save_turn, session_id, content, full_response, is_first_turn=(turn_counter == 1))
                 except Exception:
                     logger.debug("Failed to persist chat messages", exc_info=True)
 
                 # Publish agent response to shared context bus
                 if full_response:
                     source = "sre_agent" if last_mode == "sre" else "security_agent"
-                    bus.publish(
+                    await _off_loop(
+                        bus.publish,
                         ContextEntry(
                             source=source,
                             category="user_resolution" if "resolved" in full_response.lower() else "diagnosis",
                             summary=full_response[:200],
                             details={"mode": last_mode, "full_length": len(full_response)},
                             namespace=namespace_from_context,
-                        )
+                            owner=ws_user,
+                        ),
                     )
 
                 try:
@@ -869,7 +670,8 @@ async def websocket_auto_agent(websocket: WebSocket):
                     from ..skill_loader import get_skill as _get_skill_for_analytics
 
                     _sk = _get_skill_for_analytics(last_mode)
-                    record_skill_invocation(
+                    await _off_loop(
+                        record_skill_invocation,
                         session_id=session_id,
                         user_id=ws_user or "anonymous",
                         skill_name=last_mode,
@@ -886,23 +688,7 @@ async def websocket_auto_agent(websocket: WebSocket):
             except Exception as exc:
                 logger.exception("Agent error")
                 _rollback_turn(messages, turn_start)
-                # Build a descriptive error message
-                err_type = type(exc).__name__
-                err_msg = str(exc)[:200]
-                if "DefaultCredentialsError" in err_type or "credentials" in err_msg.lower():
-                    detail = (
-                        "AI backend credentials not configured. Check ANTHROPIC_API_KEY or Vertex AI service account."
-                    )
-                    suggestions = [
-                        "Verify the GCP service account key is mounted",
-                        "Or set ANTHROPIC_API_KEY as an alternative",
-                    ]
-                elif "rate" in err_msg.lower() or "429" in err_msg:
-                    detail = "AI API rate limit reached. Please wait a moment and try again."
-                    suggestions = ["Wait 30 seconds before retrying"]
-                else:
-                    detail = f"Agent error: {err_type} — {err_msg}" if err_msg else f"Agent error: {err_type}"
-                    suggestions = ["Try again", "Check agent logs for details"]
+                detail, suggestions = _describe_agent_error(exc)
                 try:
                     await websocket.send_json(
                         {
@@ -990,7 +776,8 @@ async def websocket_monitor(websocket: WebSocket):
         logger.debug("Monitor subscribe handshake failed, using defaults", exc_info=True)
 
     try:
-        monitor_user: str | None = _get_current_user(
+        monitor_user: str | None = await _off_loop(
+            _get_current_user,
             x_forwarded_access_token=websocket.headers.get("x-forwarded-access-token"),
             x_forwarded_user=websocket.headers.get("x-forwarded-user"),
         )
@@ -1006,10 +793,8 @@ async def websocket_monitor(websocket: WebSocket):
     monitor = await get_cluster_monitor()
     await monitor.subscribe(client)
 
-    # Start scan loop if not already running
-    scan_task: asyncio.Task | None = None
-    if not monitor.running:
-        scan_task = asyncio.create_task(monitor.run_loop())
+    # Normally running since startup; this covers a loop that failed to start.
+    monitor.ensure_running()
 
     # Listen for client messages (with rate limiting)
     message_timestamps: list[float] = []
@@ -1073,7 +858,8 @@ async def websocket_monitor(websocket: WebSocket):
                 if handled:
                     from ..inbox import record_interaction
 
-                    record_interaction(
+                    await _off_loop(
+                        record_interaction,
                         actor=client.user or "monitor_user",
                         interaction_type="approve_fix" if approved else "reject_fix",
                         action_id=action_id,
@@ -1095,7 +881,7 @@ async def websocket_monitor(websocket: WebSocket):
                     page = int(data.get("page", 1))
                 except (TypeError, ValueError):
                     page = 1
-                result = get_fix_history(page=page, filters=filters)
+                result = await _off_loop(get_fix_history, page=page, filters=filters)
                 await websocket.send_json({"type": "fix_history", **result})
 
     except WebSocketDisconnect:
@@ -1104,16 +890,9 @@ async def websocket_monitor(websocket: WebSocket):
         logger.error("Monitor WebSocket error: %s", e)
     finally:
         await monitor.unsubscribe(client)
-        # If no subscribers left, stop the scan loop
-        if monitor.subscriber_count == 0:
-            monitor.running = False
-            await monitor.cancel_pending_investigations()
-            if scan_task and not scan_task.done():
-                scan_task.cancel()
-                try:
-                    await scan_task
-                except asyncio.CancelledError:
-                    pass
+        # The scan loop is the server's, not this client's: it keeps running with
+        # no browser connected. Stopping it here when the last tab closed left
+        # the cluster unwatched until someone opened Pulse again.
         _ws_alive.pop(ws_id, None)
         structlog.contextvars.unbind_contextvars("session_id", "user", "endpoint")
         _active_monitor_sessions.pop(ws_id, None)

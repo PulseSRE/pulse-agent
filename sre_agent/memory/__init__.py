@@ -202,6 +202,8 @@ class MemoryManager:
         user_confirmed: bool | None = None,
         session_id: str = _DEFAULT_SESSION,
     ) -> dict:
+        from ..request_context import turn_owner
+
         state = self._state(session_id)
         duration = time.time() - state.turn_start
 
@@ -230,6 +232,7 @@ class MemoryManager:
             rejected_tools=eval_result.rejected_tools,
             duration_seconds=duration,
             score=eval_result.score,
+            owner=turn_owner(),
         )
         state.last_incident_id = incident_id
 

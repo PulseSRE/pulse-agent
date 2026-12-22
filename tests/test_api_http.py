@@ -280,7 +280,7 @@ class TestMemoryEndpoints:
 
     def test_memory_lists_say_when_memory_is_off(self, api_client, api_headers):
         for kind in ("runbooks", "patterns", "incidents"):
-            r = api_client.get(f"/memory/{kind}", headers=api_headers)
+            r = api_client.get(f"/memory/{kind}", headers={**api_headers, "X-Forwarded-User": "alice"})
             assert r.status_code == 200
             assert r.json()["enabled"] is False, kind
 
@@ -324,8 +324,10 @@ class TestMemoryEndpoints:
         assert rbs[2]["trigger_keywords"] == ["already", "an", "array"]
 
     def test_memory_incidents(self, api_client, api_headers):
-        r = api_client.get("/memory/incidents", headers=api_headers)
+        r = api_client.get("/memory/incidents", headers={**api_headers, "X-Forwarded-User": "alice"})
         assert r.status_code == 200
+        # Incidents can quote a chat, so the caller must be known.
+        assert api_client.get("/memory/incidents", headers=api_headers).status_code == 401
 
     def test_memory_patterns(self, api_client, api_headers):
         r = api_client.get("/memory/patterns", headers=api_headers)

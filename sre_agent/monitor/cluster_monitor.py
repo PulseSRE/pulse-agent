@@ -205,6 +205,7 @@ class ClusterMonitor:
 
     def __init__(self) -> None:
         self.running = False
+        self._loop_task: asyncio.Task | None = None
         self.scan_interval = get_settings().monitor.scan_interval
         self._subscribers: list[MonitorClient] = []
         # When each condition was first observed. Episodes need it to tell a
@@ -1816,16 +1817,27 @@ class ClusterMonitor:
 
     # ── Main loop ─────────────────────────────────────────────────────────
 
+    def ensure_running(self) -> None:
+        """Start the scan loop if none is running. Safe to call from every client."""
+        if self.running:
+            return
+        self.running = True  # before the task starts, so a second caller does not start another
+        self._loop_task = asyncio.create_task(self.run_loop())
+
     async def run_loop(self) -> None:
         """Main monitor loop — scan periodically until stopped."""
         self.running = True
         # Lets code on worker threads (the inbox) broadcast to subscribers.
         self._loop = asyncio.get_running_loop()
-        await self.run_scan()
+        first = True
 
         while self.running:
             try:
-                await asyncio.sleep(self.scan_interval)
+                # The first scan is inside the try too: an error in it ended
+                # the loop with ``running`` still True, so nothing restarted it.
+                if not first:
+                    await asyncio.sleep(self.scan_interval)
+                first = False
                 if self.running:
                     await self.run_scan()
             except asyncio.CancelledError:
