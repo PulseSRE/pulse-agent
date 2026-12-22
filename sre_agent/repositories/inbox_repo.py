@@ -108,6 +108,15 @@ class InboxRepository(BaseRepository):
             *params,
         )
 
+    def count_items(self, where: str, params: tuple[Any, ...]) -> int:
+        row = self.db.fetchone(f"SELECT COUNT(*) AS cnt FROM inbox_items WHERE {where}", params)
+        return int(row["cnt"]) if row else 0
+
+    async def async_count_items(self, where: str, params: tuple[Any, ...]) -> int:
+        db = await self.get_async_db()
+        row = await db.fetchone(f"SELECT COUNT(*) AS cnt FROM inbox_items WHERE {where}", *params)
+        return int(row["cnt"]) if row else 0
+
     def fetch_needs_attention_rows(self, now: int) -> list[Any]:
         """Every item that needs attention, unpaginated: the rows behind the count."""
         return self.db.fetchall(

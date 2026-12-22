@@ -129,7 +129,7 @@ Generator items carry `metadata.generator`; an item acted on in a specific UI pa
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| `GET` | `/inbox` | token | List inbox items (filters: status, priority, category, assignee). Returns `collapsedIntoEpisodes`: how many items an open episode already explains and were therefore left out, and `collapsedIntoEscalations`: findings left out because their "Auto-fix stopped" item (`fix-breaker:<key>`) is open; they return when it resolves |
+| `GET` | `/inbox` | token | List inbox items (filters: status, priority, category, assignee; `limit`, `offset`). `total` counts every item that matches, not only this page, and `truncated` is true when more follow. Returns `collapsedIntoEpisodes`: how many items an open episode already explains and were therefore left out, and `collapsedIntoEscalations`: findings left out because their "Auto-fix stopped" item (`fix-breaker:<key>`) is open; they return when it resolves |
 | `GET` | `/inbox/stats` | token | Aggregate inbox counts by status/priority. `needs_attention` is the Needs Attention list's count; `critical`, `warning` and `low` (every other severity, or none) are of those items and add up to it; `collapsed_into_episodes` and `collapsed_into_escalations` say how many it left out |
 | `GET` | `/inbox/mutes` | token | List active mutes (declared before `/inbox/{item_id}` so it is reachable) |
 | `GET` | `/episodes` | token | Open episodes, newest first, each with cause, symptom count and affected namespaces |

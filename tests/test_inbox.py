@@ -78,6 +78,41 @@ class TestInboxCRUD:
         ids = [i["id"] for i in items["items"]]
         assert item_id not in ids
 
+    def test_total_counts_past_the_page(self):
+        from sre_agent.inbox import create_inbox_item, list_inbox_items
+
+        for i in range(5):
+            create_inbox_item(_make_item(title=f"item {i}", correlation_key=f"page-{i}"))
+
+        page = list_inbox_items(limit=2)
+        assert len(page["items"]) == 2
+        assert page["total"] == 5
+        assert page["truncated"] is True
+
+        last = list_inbox_items(limit=2, offset=4)
+        assert len(last["items"]) == 1
+        assert last["total"] == 5
+        assert last["truncated"] is False
+
+        whole = list_inbox_items()
+        assert (whole["total"], whole["truncated"]) == (5, False)
+
+    @pytest.mark.asyncio
+    async def test_async_list_matches_the_sync_one(self):
+        from sre_agent.inbox import async_list_inbox_items, create_inbox_item, list_inbox_items
+
+        for i in range(3):
+            create_inbox_item(_make_item(title=f"item {i}", correlation_key="same" if i < 2 else "other"))
+
+        def shape(page):
+            # The two drivers render a priority_score with different precision.
+            ids = [i["id"] for i in page["items"]]
+            groups = [[i["id"] for i in g["items"]] for g in page["groups"]]
+            return ids, groups, page["stats"], page["total"], page["truncated"]
+
+        for query in ({"group_by": "correlation"}, {"limit": 1}, {"created_by": "__not_system__"}):
+            assert shape(await async_list_inbox_items(**query)) == shape(list_inbox_items(**query))
+
     def test_update_status(self):
         from sre_agent.inbox import create_inbox_item, get_inbox_item, update_item_status
 

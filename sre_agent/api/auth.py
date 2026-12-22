@@ -44,6 +44,11 @@ def _verify_rest_token(authorization: str | None = Header(None), token: str | No
         raise HTTPException(status_code=401, detail="Unauthorized")
 
 
+# (username, legacy owner) pairs whose views were already moved by this process.
+_migrated_owners: set[tuple[str, str]] = set()
+_MAX_MIGRATED_OWNERS = 10_000
+
+
 def _get_current_user(
     x_forwarded_access_token: str | None = None,
     x_forwarded_user: str | None = None,
@@ -65,13 +70,21 @@ def _get_current_user(
     # Best source: OAuth proxy sets X-Forwarded-User directly
     if x_forwarded_user and isinstance(x_forwarded_user, str) and x_forwarded_user.strip():
         username = x_forwarded_user.strip()
-        # One-time migration: move hash-based views to real username
-        if x_forwarded_access_token:
+        # One-time migration: move hash-based views to real username. Once per
+        # token in this process; every request used to run the UPDATE.
+        legacy_owner = (
+            "user-" + hashlib.sha256(x_forwarded_access_token.encode()).hexdigest()[:16]
+            if x_forwarded_access_token
+            else ""
+        )
+        if legacy_owner and (username, legacy_owner) not in _migrated_owners:
             try:
                 from .. import db
 
-                legacy_owner = "user-" + hashlib.sha256(x_forwarded_access_token.encode()).hexdigest()[:16]
                 migrated = db.migrate_view_ownership(username, legacy_owner)
+                if len(_migrated_owners) >= _MAX_MIGRATED_OWNERS:
+                    _migrated_owners.clear()
+                _migrated_owners.add((username, legacy_owner))
                 if migrated:
                     logger.info("Migrated %d views to user '%s'", migrated, username)
             except Exception:

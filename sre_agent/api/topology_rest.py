@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from typing import Any
@@ -32,6 +33,176 @@ def finding_node_status(severity: str) -> str:
     return "error" if (severity or "").lower() == "critical" else "warning"
 
 
+_CLUSTER_SCOPED = {"Node", "HPA"}
+_MAX_GROUP_SIZE = 20
+
+
+def _csv_filter(raw: str, allowed: set[str] | frozenset[str]) -> tuple[set[str] | None, str]:
+    """A comma-separated filter as a set (None when empty), and any values not allowed."""
+    values = {v.strip() for v in raw.split(",") if v.strip()}
+    return values or None, ", ".join(sorted(values - allowed))
+
+
+def _finding_resources(finding: dict) -> list[str]:
+    return [r.strip() for r in (finding.get("resources") or "").split(",") if r.strip()]
+
+
+async def _finding_statuses() -> dict[str, str]:
+    """Worst open-finding status per resource."""
+    statuses: dict[str, str] = {}
+    try:
+        from ..repositories import get_monitor_repo
+
+        for f in await get_monitor_repo().async_fetch_active_findings() or []:
+            status = finding_node_status(f.get("severity", ""))
+            for res in _finding_resources(f):
+                if _STATUS_RANK[status] > _STATUS_RANK.get(statuses.get(res, ""), -1):
+                    statuses[res] = status
+    except Exception:
+        logger.debug("Failed to fetch finding status for topology", exc_info=True)
+    return statuses
+
+
+def _change_marks() -> tuple[dict[str, int], set[str]]:
+    """Deploy risk score per Deployment, and the resources changed in the last 15 minutes. Blocking."""
+    from ..repositories import get_monitor_repo
+
+    risks: dict[str, int] = {}
+    try:
+        from ..change_risk import score_deployment_change
+
+        for f in get_monitor_repo().fetch_deployment_risk_findings() or []:
+            for res in _finding_resources(f):
+                kind, ns, name = res.split(":", 2)
+                if kind == "Deployment":
+                    risks[res] = score_deployment_change(deployment_name=name, namespace=ns).score
+    except Exception:
+        logger.debug("Failed to compute risk scores for topology", exc_info=True)
+
+    changed: set[str] = set()
+    try:
+        for f in get_monitor_repo().fetch_recent_deployments(15) or []:
+            changed.update(_finding_resources(f))
+    except Exception:
+        logger.debug("Failed to fetch recent changes for topology", exc_info=True)
+    return risks, changed
+
+
+def _risk_level(risk: int) -> str:
+    return "critical" if risk >= 70 else "high" if risk >= 50 else "medium" if risk >= 25 else "low"
+
+
+def _node_group(key: str, node, group_by: str, scheduled_on: dict[str, str]) -> str:
+    if group_by == "namespace":
+        return node.namespace or "cluster-scoped"
+    if group_by == "node":
+        return node.name if node.kind == "Node" else scheduled_on.get(key, "unscheduled")
+    return node.labels.get(group_by, "unlabeled")
+
+
+def _topology_nodes(
+    graph,
+    kind_set: set[str] | None,
+    group_by: str,
+    statuses: dict[str, str],
+    risks: dict[str, int],
+    changed: set[str],
+) -> list[dict[str, Any]]:
+    scheduled_on: dict[str, str] = {}
+    if group_by == "node":
+        for edge in graph.get_edges():
+            src = graph.get_node(edge.source) if edge.relationship == "schedules" else None
+            if src and src.kind == "Node":
+                scheduled_on.setdefault(edge.target, src.name)
+
+    nodes: list[dict[str, Any]] = []
+    for key, node in graph.get_nodes().items():
+        if kind_set and node.kind not in kind_set:
+            continue
+        resource = f"{node.kind}:{node.namespace}:{node.name}"
+        data: dict[str, Any] = {
+            "id": key,
+            "kind": node.kind,
+            "name": node.name,
+            "namespace": node.namespace,
+            "status": statuses.get(resource, "healthy"),
+        }
+        risk = risks.get(resource, 0)
+        if risk > 0:
+            data["risk"] = risk
+            data["riskLevel"] = _risk_level(risk)
+        if resource in changed:
+            data["recentlyChanged"] = True
+        if group_by:
+            data["group"] = _node_group(key, node, group_by, scheduled_on)
+        nodes.append(data)
+    return nodes
+
+
+async def _add_metrics(nodes: list[dict], namespace: str, user_token: str | None) -> None:
+    """Add CPU and memory use to Node and Pod entries, read as the caller."""
+    from ..dependency_graph import _fetch_metrics
+
+    def _fetch_with_token():
+        with user_token_context(user_token):
+            return _fetch_metrics(namespace)
+
+    def _pct(used: float, capacity: float) -> int:
+        return round(used * 100 / capacity) if capacity else 0
+
+    node_met, pod_met = await asyncio.to_thread(_fetch_with_token)
+    for n in nodes:
+        if n["kind"] == "Node" and (m := node_met.get(n["name"])):
+            n["metrics"] = {
+                "cpu_usage": m["cpu_usage"],
+                "cpu_capacity": m["cpu_capacity"],
+                "cpu_percent": _pct(m["cpu_usage_m"], m["cpu_capacity_m"]),
+                "memory_usage": m["memory_usage"],
+                "memory_capacity": m["memory_capacity"],
+                "memory_percent": _pct(m["memory_usage_b"], m["memory_capacity_b"]),
+            }
+        elif n["kind"] == "Pod" and (m := pod_met.get(f"{n['namespace']}/{n['name']}")):
+            n["metrics"] = {
+                "cpu_usage": m["cpu_usage"],
+                "memory_usage": m["memory_usage"],
+                "cpu_percent": 0,
+                "memory_percent": 0,
+            }
+
+
+def _cap_groups(nodes: list[dict]) -> list[dict]:
+    """At most ``_MAX_GROUP_SIZE`` nodes per group, with a "+ N more" entry for the rest."""
+    groups: dict[str, list[dict]] = {}
+    for n in nodes:
+        groups.setdefault(n.get("group", ""), []).append(n)
+    capped: list[dict] = []
+    for group, members in groups.items():
+        capped.extend(members[:_MAX_GROUP_SIZE])
+        overflow = len(members) - _MAX_GROUP_SIZE
+        if overflow > 0:
+            capped.append(
+                {
+                    "id": f"_summary/{group}",
+                    "kind": "Summary",
+                    "name": f"+ {overflow} more",
+                    "namespace": members[0]["namespace"],
+                    "status": "healthy",
+                    "group": group,
+                }
+            )
+    return capped
+
+
+def _topology_edges(graph, nodes: list[dict], rel_set: set[str] | None) -> list[dict]:
+    """Edges between the nodes shown."""
+    shown = {n["id"] for n in nodes}
+    return [
+        {"source": e.source, "target": e.target, "relationship": e.relationship}
+        for e in graph.get_edges()
+        if e.source in shown and e.target in shown and (not rel_set or e.relationship in rel_set)
+    ]
+
+
 @router.get("/topology")
 async def get_topology(
     namespace: str | None = Query(None),
@@ -53,213 +224,33 @@ async def get_topology(
     require_user_token(user_token)
     from ..view_tools import VALID_LAYOUT_HINTS, VALID_TOPOLOGY_KINDS, VALID_TOPOLOGY_RELATIONSHIPS
 
-    kind_set: set[str] | None = None
-    if kinds:
-        kind_set = {k.strip() for k in kinds.split(",") if k.strip()}
-        invalid = kind_set - VALID_TOPOLOGY_KINDS
-        if invalid:
-            return {"error": f"Invalid kinds: {', '.join(sorted(invalid))}"}
-
-    rel_set: set[str] | None = None
-    if relationships:
-        rel_set = {r.strip() for r in relationships.split(",") if r.strip()}
-        invalid = rel_set - VALID_TOPOLOGY_RELATIONSHIPS
-        if invalid:
-            return {"error": f"Invalid relationships: {', '.join(sorted(invalid))}"}
-
+    kind_set, invalid = _csv_filter(kinds, VALID_TOPOLOGY_KINDS)
+    if invalid:
+        return {"error": f"Invalid kinds: {invalid}"}
+    rel_set, invalid = _csv_filter(relationships, VALID_TOPOLOGY_RELATIONSHIPS)
+    if invalid:
+        return {"error": f"Invalid relationships: {invalid}"}
     if layout_hint and layout_hint not in VALID_LAYOUT_HINTS:
         return {"error": f"Invalid layout_hint: {layout_hint}"}
 
     from ..dependency_graph import get_dependency_graph
 
     graph = get_dependency_graph()
-    nodes = []
-    edges = []
-
-    finding_status: dict[str, str] = {}
-    try:
-        from ..repositories import get_monitor_repo
-
-        _topo_repo = get_monitor_repo()
-        active_findings = await _topo_repo.async_fetch_active_findings()
-        for f in active_findings or []:
-            status = finding_node_status(f.get("severity", ""))
-            for res_str in (f.get("resources") or "").split(","):
-                res_str = res_str.strip()
-                if res_str and _STATUS_RANK[status] > _STATUS_RANK.get(finding_status.get(res_str, ""), -1):
-                    finding_status[res_str] = status
-    except Exception:
-        logger.debug("Failed to fetch finding status for topology", exc_info=True)
-
-    risk_scores: dict[str, int] = {}
-    try:
-        from ..change_risk import score_deployment_change
-
-        risk_findings = _topo_repo.fetch_deployment_risk_findings()
-        for f in risk_findings or []:
-            for res_str in (f.get("resources") or "").split(","):
-                res_str = res_str.strip()
-                if not res_str:
-                    continue
-                kind, ns, name = res_str.split(":", 2)
-                if kind != "Deployment":
-                    continue
-                assessment = score_deployment_change(deployment_name=name, namespace=ns)
-                risk_scores[res_str] = assessment.score
-    except Exception:
-        logger.debug("Failed to compute risk scores for topology", exc_info=True)
-
-    recent_changes: set[str] = set()
-    try:
-        recent = _topo_repo.fetch_recent_deployments(15)
-        for f in recent or []:
-            for res_str in (f.get("resources") or "").split(","):
-                if res_str.strip():
-                    recent_changes.add(res_str.strip())
-    except Exception:
-        logger.debug("Failed to fetch recent changes for topology", exc_info=True)
-
-    cluster_scoped = {"Node", "HPA"}
-    temp_nodes: list[dict] = []
-    for key, node in graph.get_nodes().items():
-        if kind_set and node.kind not in kind_set:
-            continue
-
-        resource_key = f"{node.kind}:{node.namespace}:{node.name}"
-        status = finding_status.get(resource_key, "healthy")
-        risk = risk_scores.get(resource_key, 0)
-
-        node_data: dict[str, Any] = {
-            "id": key,
-            "kind": node.kind,
-            "name": node.name,
-            "namespace": node.namespace,
-            "status": status,
-        }
-        if risk > 0:
-            node_data["risk"] = risk
-            node_data["riskLevel"] = (
-                "critical" if risk >= 70 else "high" if risk >= 50 else "medium" if risk >= 25 else "low"
-            )
-        if resource_key in recent_changes:
-            node_data["recentlyChanged"] = True
-        if group_by:
-            if group_by == "namespace":
-                node_data["group"] = node.namespace or "cluster-scoped"
-            elif group_by == "node":
-                if node.kind == "Node":
-                    node_data["group"] = node.name
-                else:
-                    parent_node = None
-                    for edge in graph.get_edges():
-                        if edge.target == key and edge.relationship == "schedules":
-                            src = graph.get_node(edge.source)
-                            if src and src.kind == "Node":
-                                parent_node = src.name
-                                break
-                    node_data["group"] = parent_node or "unscheduled"
-            else:
-                node_data["group"] = node.labels.get(group_by, "unlabeled")
-
-        temp_nodes.append(node_data)
-
-    # Namespace filtering: filter nodes and edges to requested namespace
+    nodes = _topology_nodes(
+        graph, kind_set, group_by, await _finding_statuses(), *await asyncio.to_thread(_change_marks)
+    )
     if namespace:
-        # Include nodes in the requested namespace, plus cluster-scoped kinds if explicitly requested
+        # The requested namespace, plus cluster-scoped kinds if explicitly requested
         nodes = [
             n
-            for n in temp_nodes
-            if n.get("namespace", "") == namespace
-            or (n.get("namespace", "") == "" and kind_set and n.get("kind") in cluster_scoped)
+            for n in nodes
+            if n["namespace"] == namespace or (not n["namespace"] and kind_set and n["kind"] in _CLUSTER_SCOPED)
         ]
-    else:
-        nodes = temp_nodes
-
-    # Metrics enrichment
     if include_metrics:
-        import asyncio
-
-        from ..dependency_graph import _fetch_metrics
-
-        def _fetch_with_token():
-            with user_token_context(user_token):
-                return _fetch_metrics(namespace or "")
-
-        node_met, pod_met = await asyncio.to_thread(_fetch_with_token)
-        for n in nodes:
-            if n["kind"] == "Node":
-                m = node_met.get(n["name"])
-                if m:
-                    cpu_pct = round(m["cpu_usage_m"] * 100 / m["cpu_capacity_m"]) if m["cpu_capacity_m"] else 0
-                    mem_pct = round(m["memory_usage_b"] * 100 / m["memory_capacity_b"]) if m["memory_capacity_b"] else 0
-                    n["metrics"] = {
-                        "cpu_usage": m["cpu_usage"],
-                        "cpu_capacity": m["cpu_capacity"],
-                        "cpu_percent": cpu_pct,
-                        "memory_usage": m["memory_usage"],
-                        "memory_capacity": m["memory_capacity"],
-                        "memory_percent": mem_pct,
-                    }
-            elif n["kind"] == "Pod":
-                key = f"{n['namespace']}/{n['name']}"
-                m = pod_met.get(key)
-                if m:
-                    n["metrics"] = {
-                        "cpu_usage": m["cpu_usage"],
-                        "memory_usage": m["memory_usage"],
-                        "cpu_percent": 0,
-                        "memory_percent": 0,
-                    }
-
-    # Group size capping
-    _MAX_GROUP_SIZE = 20
+        await _add_metrics(nodes, namespace or "", user_token)
     if group_by:
-        groups: dict[str, list[dict]] = {}
-        for n in nodes:
-            g = n.get("group", "")
-            if g not in groups:
-                groups[g] = []
-            groups[g].append(n)
-        capped: list[dict] = []
-        for g, members in groups.items():
-            if len(members) <= _MAX_GROUP_SIZE:
-                capped.extend(members)
-            else:
-                capped.extend(members[:_MAX_GROUP_SIZE])
-                overflow = len(members) - _MAX_GROUP_SIZE
-                capped.append(
-                    {
-                        "id": f"_summary/{g}",
-                        "kind": "Summary",
-                        "name": f"+ {overflow} more",
-                        "namespace": members[0]["namespace"],
-                        "status": "healthy",
-                        "group": g,
-                    }
-                )
-        nodes = capped
-
-    node_ids = {n["id"] for n in nodes}
-    node_kinds = {n["kind"] for n in nodes}
-
-    for edge in graph.get_edges():
-        if edge.source not in node_ids or edge.target not in node_ids:
-            continue
-        if rel_set and edge.relationship not in rel_set:
-            continue
-        if kind_set and not rel_set:
-            src_node = graph.get_node(edge.source)
-            tgt_node = graph.get_node(edge.target)
-            if src_node and tgt_node:
-                if src_node.kind not in node_kinds or tgt_node.kind not in node_kinds:
-                    continue
-        edges.append(
-            {
-                "source": edge.source,
-                "target": edge.target,
-                "relationship": edge.relationship,
-            }
-        )
+        nodes = _cap_groups(nodes)
+    edges = _topology_edges(graph, nodes, rel_set)
 
     kind_counts: dict[str, int] = {}
     for n in nodes:
