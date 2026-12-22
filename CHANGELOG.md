@@ -8,6 +8,7 @@ All notable changes to Pulse Agent are documented in this file.
 - **The resource graph is swapped in whole.** A refresh emptied the graph before refilling it, so the map and blast radius could be read half filled, and a refresh that failed left nothing. Topology's risk and recent-change lookups no longer block the event loop.
 - **A two-skill answer that fails late falls back cleanly.** The single-skill retry could be sent a history that ended with the failed reply.
 - **Smaller pieces.** The agent loop, the chat handler, the graph refresh, the topology endpoint and the dashboard component checks were single functions of 180 to 660 lines; each is now a set of named steps with the same behavior.
+- **A failing nightly View Render Eval opens an issue.** It had been red for weeks with nothing to say so. The Eval Framework's notifier is now a shared script.
 - **Old view ownership is migrated once per sign-in**, not on every request.
 
 - **Closing the last browser tab no longer stops monitoring.** The scan loop starts with the server, but the `/ws/monitor` handler still stopped it when the last client left, so once anyone had opened and closed Pulse there were no scans, auto-fixes or notifications until someone opened it again. The loop now runs until the server stops, clients cannot start a second one, and an error in the first scan no longer ends it.
