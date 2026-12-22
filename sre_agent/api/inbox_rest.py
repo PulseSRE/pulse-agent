@@ -347,7 +347,8 @@ async def rest_record_step(item_id: str, request: Request, owner: str = Depends(
     action = body.get("action", "")
     if action not in ("execute", "skip"):
         raise HTTPException(status_code=400, detail="action must be 'execute' or 'skip'")
-    record_interaction(
+    await asyncio.to_thread(
+        record_interaction,
         actor=owner,
         interaction_type=f"{action}_step",
         item_id=item_id,
@@ -357,7 +358,7 @@ async def rest_record_step(item_id: str, request: Request, owner: str = Depends(
 
 
 @router.get("/inbox/{item_id}/investigation")
-async def rest_get_investigation(item_id: str):
+def rest_get_investigation(item_id: str):
     """The item's investigation report and the state of its latest run.
 
     ``state`` is ``queued``/``running``/``done``/``failed``; ``run`` is the

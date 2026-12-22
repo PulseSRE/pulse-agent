@@ -173,7 +173,8 @@ def correlate_incident(
                 _preload_content=False,
             )
             alerts = json.loads(alert_result.data)
-        except Exception:
+        except Exception as exc:
+            unreadable.append(f"alerts ({type(exc).__name__})")
             alerts = []
 
     for a in alerts or []:

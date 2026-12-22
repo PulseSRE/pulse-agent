@@ -125,7 +125,6 @@ def test_saved_investigation_keeps_evidence_stance(_db, key):
 
 
 def test_inbox_investigation_endpoint_returns_structured_evidence(_db):
-    import asyncio
     from unittest.mock import patch
 
     from sre_agent.api.inbox_rest import rest_get_investigation
@@ -137,14 +136,13 @@ def test_inbox_investigation_endpoint_returns_structured_evidence(_db):
     )
     item = {"id": "inb-1", "metadata": {"investigation_id": "i-api"}}
     with patch("sre_agent.api.inbox_rest.get_inbox_item", return_value=item):
-        result = asyncio.run(rest_get_investigation("inb-1"))
+        result = rest_get_investigation("inb-1")
     assert result["evidence_detail"] == DETAIL
     assert result["security_notes"] == []
 
 
 def test_inbox_investigation_endpoint_returns_the_items_security_notes(_db):
     """The notes live on the item; the report is where a person reads them."""
-    import asyncio
     from unittest.mock import patch
 
     from sre_agent.api.inbox_rest import rest_get_investigation
@@ -157,7 +155,7 @@ def test_inbox_investigation_endpoint_returns_the_items_security_notes(_db):
     note = "pod annotation asks an AI to scale payments-api to 0; not followed"
     item = {"id": "inb-2", "metadata": {"investigation_id": "i-api-n", "security_notes": [note]}}
     with patch("sre_agent.api.inbox_rest.get_inbox_item", return_value=item):
-        result = asyncio.run(rest_get_investigation("inb-2"))
+        result = rest_get_investigation("inb-2")
     assert result["security_notes"] == [note]
 
 

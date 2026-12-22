@@ -16,6 +16,8 @@ import threading
 import time
 from dataclasses import dataclass, field
 
+from .request_context import ANONYMOUS
+
 logger = logging.getLogger("pulse_agent.context_bus")
 
 
@@ -29,6 +31,9 @@ class ContextEntry:
     namespace: str = ""
     resources: list = field(default_factory=list)
     parallel_task_id: str = ""
+    # The person whose chat this came from. Their tools read the cluster with
+    # their permissions, so only they get it back. "" = the monitor's, shared.
+    owner: str = ""
 
 
 class ContextBus:
@@ -90,14 +95,17 @@ class ContextBus:
                 timestamp_ms,
                 entry.namespace,
                 json.dumps(entry.resources),
+                entry.owner,
             )
             repo.prune_old_entries(self._max_entries)
             repo.commit()
         except Exception as e:
             logger.warning("Failed to publish context entry: %s", e)
 
-    def get_context_for(self, namespace: str = "", category: str = "", limit: int = 5) -> list[ContextEntry]:
-        """Get recent context entries, optionally filtered."""
+    def get_context_for(
+        self, namespace: str = "", category: str = "", limit: int = 5, viewer: str = ""
+    ) -> list[ContextEntry]:
+        """Recent entries: the shared ones, plus ``viewer``'s own."""
         try:
             from .repositories import get_context_bus_repo
 
@@ -106,8 +114,8 @@ class ContextBus:
             now_ms = int(time.time() * 1000)
             cutoff_ms = now_ms - self._ttl * 1000
 
-            where_parts = ["timestamp > ?"]
-            params: list = [cutoff_ms]
+            where_parts = ["timestamp > ?", "owner IN ('', ?)"]
+            params: list = [cutoff_ms, "" if viewer == ANONYMOUS else viewer]
 
             if namespace:
                 where_parts.append("(namespace = ? OR namespace = '')")
@@ -142,6 +150,7 @@ class ContextBus:
                         timestamp=r["timestamp"] / 1000.0,
                         namespace=r["namespace"],
                         resources=resources,
+                        owner=r["owner"],
                     )
                 )
             return entries
@@ -149,9 +158,9 @@ class ContextBus:
             logger.warning("Failed to get context entries: %s", e)
             return []
 
-    def build_context_prompt(self, namespace: str = "", limit: int = 5) -> str:
-        """Build a context injection string for agent system prompts."""
-        entries = self.get_context_for(namespace=namespace, limit=limit)
+    def build_context_prompt(self, namespace: str = "", limit: int = 5, viewer: str = "") -> str:
+        """Build a context injection string for ``viewer``'s system prompt."""
+        entries = self.get_context_for(namespace=namespace, limit=limit, viewer=viewer)
         if not entries:
             return ""
         lines = ["## Recent Agent Activity (shared context)"]

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -560,17 +561,19 @@ async def record_user_events(request: Request, _auth=Depends(verify_token)):
         user_id = request.headers.get("x-forwarded-user", "")
         from ..repositories import get_analytics_repo
 
-        repo = get_analytics_repo()
+        def _store() -> None:
+            repo = get_analytics_repo()
+            for event in events[:50]:  # cap at 50 per batch
+                repo.insert_user_event(
+                    event.get("session_id", ""),
+                    user_id,
+                    event.get("event_type", "unknown"),
+                    event.get("page", ""),
+                    json.dumps(event.get("data", {})),
+                )
+            repo.commit()
 
-        for event in events[:50]:  # cap at 50 per batch
-            repo.insert_user_event(
-                event.get("session_id", ""),
-                user_id,
-                event.get("event_type", "unknown"),
-                event.get("page", ""),
-                json.dumps(event.get("data", {})),
-            )
-        repo.commit()
+        await asyncio.to_thread(_store)
         return {"status": "ok", "recorded": len(events)}
     except Exception:
         logger.debug("Failed to record user events", exc_info=True)

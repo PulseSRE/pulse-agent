@@ -94,11 +94,12 @@ def apply_yaml(yaml_content: str, namespace: str = "", dry_run: bool = False):
         return f"Error: apply_yaml refuses {kind}/{name}: {violation}. Make this change through your normal review process."
 
     # Check ArgoCD auto-sync — warn if changes will be reverted
-    from ..gitops_tools import check_argo_auto_sync
+    from ..gitops_tools import argo_unchecked_note, check_argo_auto_sync
 
     argo_warning = check_argo_auto_sync(ns, kind, name)
     if argo_warning and not dry_run:
         return argo_warning
+    unchecked = f" {note}" if (note := argo_unchecked_note()) else ""
 
     # Build API path
     if "/" in api_version:
@@ -153,7 +154,7 @@ def apply_yaml(yaml_content: str, namespace: str = "", dry_run: bool = False):
         )
         json.loads(resp[0].data)  # validate response is valid JSON
         action = "Dry-run validated" if dry_run else "Applied"
-        return f"{action} {kind}/{name} in namespace {ns} successfully."
+        return f"{action} {kind}/{name} in namespace {ns} successfully.{unchecked}"
     except ApiException as e:
         from ..errors import classify_api_error
 

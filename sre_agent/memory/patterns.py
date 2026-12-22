@@ -31,7 +31,10 @@ def detect_patterns(store: IncidentStore) -> list[dict]:
     for (kw1, kw2), count in keyword_groups.most_common(10):
         if count >= 3:
             matching = [inc["id"] for inc in incidents if kw1 in inc["query_keywords"] and kw2 in inc["query_keywords"]]
-            if len(matching) >= 3:
+            # Words from one person's chats are not a cluster-wide pattern, and
+            # patterns are shown to everyone.
+            owners = {inc["owner"] for inc in incidents if inc["id"] in set(matching)}
+            if len(matching) >= 3 and (len(owners) > 1 or owners == {""}):
                 existing = store.db.fetchall(
                     "SELECT id FROM patterns WHERE keywords LIKE ? AND keywords LIKE ?", (f"%{kw1}%", f"%{kw2}%")
                 )

@@ -413,9 +413,19 @@ async def get_finding_impact(
         graph = get_dependency_graph()
         downstream_ids = graph.downstream_blast_radius(res_kind, res_ns, res_name)
         upstream_ids = graph.upstream_dependencies(res_kind, res_ns, res_name)
-    except Exception:
-        downstream_ids = []
-        upstream_ids = []
+    except Exception as e:
+        # "low risk, 0 pods" from a graph nobody could read is a false all-clear.
+        logger.warning("Impact of %s could not be computed: %s", finding_id, e)
+        return {
+            "finding_id": finding_id,
+            "affected_resource": affected_resource,
+            "blast_radius": [],
+            "upstream_dependencies": [],
+            "affected_pods": None,
+            "scope": "unknown",
+            "risk_level": "unknown",
+            "error": "The dependency graph could not be read, so the impact is unknown.",
+        }
 
     blast_radius = [_parse_dep_id(graph, d) for d in downstream_ids]
     upstream_deps = [_parse_dep_id(graph, u) for u in upstream_ids]
