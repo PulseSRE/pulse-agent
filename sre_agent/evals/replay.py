@@ -354,6 +354,22 @@ class ReplayHarness:
 # ---------------------------------------------------------------------------
 
 
+def _for_turn(system_prompt: Any, turn: int) -> Any:
+    """The turn's system prompt with a line that differs per turn.
+
+    A real chat session gives each message its own system prompt (cluster
+    context, shared findings). Replay's was often identical from turn to turn,
+    so the live gate passed while every follow-up message in chat failed: the
+    API refuses thinking saved under a different system prompt.
+    """
+    note = f"This is message {turn} of the conversation."
+    if turn == 1 or system_prompt is None:
+        return system_prompt
+    if isinstance(system_prompt, list):
+        return [*system_prompt, {"type": "text", "text": note}]
+    return f"{system_prompt}\n\n{note}"
+
+
 class MultiTurnReplayHarness:
     """Run a multi-turn conversation against recorded tool responses.
 
@@ -455,7 +471,7 @@ class MultiTurnReplayHarness:
                 # questions about data it could no longer see, which is why the
                 # multi-turn fixtures scored so far below the single-turn ones.
                 "messages": messages,
-                "system_prompt": cfg["system_prompt"] if system_prompt is None else system_prompt,
+                "system_prompt": _for_turn(cfg["system_prompt"] if system_prompt is None else system_prompt, i + 1),
                 "tool_defs": cfg["tool_defs"] if tool_defs is None else tool_defs,
                 "tool_map": effective_map,
                 "write_tools": set(cfg["write_tools"]) if write_tools is None else write_tools,

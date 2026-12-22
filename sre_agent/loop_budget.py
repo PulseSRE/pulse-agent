@@ -40,6 +40,11 @@ KEEP_RAW_RECENT_TURNS = 6
 # much as the payload.
 MIN_COMPACTABLE_CHARS = 2000
 
+# Rewriting an earlier message has a cost of its own: the prompt cache and any
+# saved thinking after it are lost (see thinking_blocks). Wait until enough can
+# be reclaimed at once rather than rewriting on every step.
+MIN_RECLAIM_CHARS = 20_000
+
 
 @dataclass
 class LoopBudget:
@@ -113,6 +118,7 @@ def compact_tool_results(
     *,
     keep_recent: int = KEEP_RAW_RECENT_TURNS,
     min_chars: int = MIN_COMPACTABLE_CHARS,
+    min_reclaim: int = MIN_RECLAIM_CHARS,
 ) -> tuple[list[dict], int]:
     """Shrink old tool results, keeping recent ones intact.
 
@@ -167,6 +173,8 @@ def compact_tool_results(
 
         out.append({**message, "content": new_content} if changed else message)
 
+    if reclaimed < min_reclaim:
+        return messages, 0
     if reclaimed:
         logger.info("Compacted older tool results, reclaimed %d characters", reclaimed)
     return out, reclaimed
