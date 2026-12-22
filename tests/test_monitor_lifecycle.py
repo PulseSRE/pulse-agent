@@ -55,8 +55,9 @@ def test_the_loop_is_cancelled_on_shutdown():
 def test_the_websocket_handler_still_starts_it_if_it_is_not_running():
     """Belt and braces: a client must never wait on a loop that failed to start."""
     ws_source = WS.read_text()
-    assert "if not monitor.running:" in ws_source
-    assert "run_loop()" in ws_source
+    assert "monitor.ensure_running()" in ws_source
+    # And never stops it: the loop is the server's (test_monitor_without_browser.py).
+    assert "running = False" not in ws_source
 
 
 def test_the_monitor_is_a_singleton_so_the_two_paths_cannot_race():

@@ -28,6 +28,15 @@ def get_current_user() -> str | None:
     return user
 
 
+def turn_owner() -> str:
+    """Who to record as the owner of something this turn learned.
+
+    "" outside a chat session (the monitor, the CLI), which means shared. A chat
+    whose user could not be identified gets ANONYMOUS, which no reader matches.
+    """
+    return _current_user.get() or ""
+
+
 @dataclass
 class TurnSignals:
     """What happened in one agent turn that routing and tool learning need.

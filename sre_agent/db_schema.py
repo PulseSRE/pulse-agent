@@ -18,7 +18,8 @@ CREATE TABLE IF NOT EXISTS incidents (
     tool_count INTEGER DEFAULT 0,
     rejected_tools INTEGER DEFAULT 0,
     duration_seconds REAL DEFAULT 0,
-    score REAL DEFAULT 0
+    score REAL DEFAULT 0,
+    owner TEXT NOT NULL DEFAULT ''
 );
 """
 
@@ -114,7 +115,8 @@ CREATE TABLE IF NOT EXISTS context_entries (
     details TEXT NOT NULL,
     timestamp BIGINT NOT NULL,
     namespace TEXT DEFAULT '',
-    resources TEXT DEFAULT '[]'
+    resources TEXT DEFAULT '[]',
+    owner TEXT NOT NULL DEFAULT ''
 );
 """
 

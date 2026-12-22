@@ -7,7 +7,7 @@ import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from .auth import require_admin, verify_token
+from .auth import get_owner, require_admin, verify_token
 
 logger = logging.getLogger("pulse_agent.api")
 
@@ -94,12 +94,12 @@ async def memory_runbooks(limit: int = Query(20, ge=1, le=100), _auth=Depends(ve
 
 
 @router.get("/memory/incidents")
-async def memory_incidents(
+def memory_incidents(
     search: str = Query("", max_length=200),
     limit: int = Query(10, ge=1, le=50),
-    _auth=Depends(verify_token),
+    viewer: str = Depends(get_owner),
 ):
-    """Search past incidents by query similarity."""
+    """Past incidents by query similarity: shared ones and the caller's own chats."""
     from ..memory import get_manager
 
     manager = get_manager()
@@ -107,10 +107,12 @@ async def memory_incidents(
         # "enabled": the UI can say memory is off instead of "nothing learned yet".
         return {"incidents": [], "enabled": False}
     if search:
-        incidents = manager.store.search_incidents(search, limit=limit)
+        incidents = manager.store.search_incidents(search, limit=limit, viewer=viewer)
     else:
         # No search query -- return most recent incidents
-        rows = manager.store.db.fetchall("SELECT * FROM incidents ORDER BY timestamp DESC LIMIT ?", (limit,))
+        rows = manager.store.db.fetchall(
+            "SELECT * FROM incidents WHERE owner IN ('', ?) ORDER BY timestamp DESC LIMIT ?", (viewer, limit)
+        )
         incidents = [dict(r) for r in rows] if rows else []
     return {"incidents": incidents, "enabled": True}
 
@@ -133,7 +135,7 @@ async def memory_patterns(_auth=Depends(verify_token)):
 
 
 @router.get("/memory/summary")
-async def memory_summary(_auth=Depends(verify_token)):
+def memory_summary(_auth=Depends(verify_token)):
     """Get summary stats for the agent intelligence page."""
     from ..memory import get_manager
 

@@ -356,6 +356,14 @@ def _argo_autosync_refusal(namespace: str, kind: str, name: str) -> str | None:
         return None
 
 
+def _warn_if_argo_unchecked(plan: WritePlan) -> None:
+    """Say so on the confirm card when Argo CD's applications could not be read."""
+    from ..gitops_tools import argo_unchecked_note
+
+    if note := argo_unchecked_note():
+        plan.warnings.append(note)
+
+
 def _protected(namespace: str) -> bool:
     from ..policy import _is_protected
 
@@ -899,6 +907,7 @@ def plan_patch_workload_container(args: dict) -> WritePlan:
     plan.container = cname
     plan.before = obj
     plan.warnings = warnings
+    _warn_if_argo_unchecked(plan)
     plan.summary = _container_summary(change, plan.kind, plan.name, cname)
     cause = f"Pulse: {plan.summary}" + (f" ({change.reason})" if change.reason else "")
     plan.body = [*ops, change_cause_op(obj, cause)]
@@ -1061,6 +1070,7 @@ def plan_scale_workload(args: dict) -> WritePlan:
     plan.undo = f"Scale {plan.kind} {plan.name} back to {current} replicas"
     if hpa := _hpa_warning(plan.namespace, plan.kind, plan.name):
         plan.warnings.append(hpa)
+    _warn_if_argo_unchecked(plan)
     _dry_run(
         plan,
         current,
@@ -1304,6 +1314,7 @@ def plan_rollback_workload(args: dict) -> WritePlan:
     plan.undo = f"Roll forward again: rollback_workload to revision {current['revision']}'s template (it becomes a new revision)"
     if not rolls_out(obj):
         plan.warnings.append("updateStrategy is OnDelete: running pods keep the current template until deleted.")
+    _warn_if_argo_unchecked(plan)
     _dry_run(plan, obj, lambda before, after: template_summary_diff(_template(before), _template(after)))
     return plan
 

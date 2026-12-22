@@ -18,6 +18,7 @@ def request_security_scan(namespace: str, context: str = "") -> str:
         context: Brief description of why you're requesting the scan.
     """
     from .context_bus import ContextEntry, get_context_bus
+    from .request_context import turn_owner
 
     bus = get_context_bus()
     bus.publish(
@@ -27,6 +28,7 @@ def request_security_scan(namespace: str, context: str = "") -> str:
             summary=f"SRE agent requests security scan of namespace '{namespace}': {context}",
             details={"target": "security_agent", "namespace": namespace, "context": context},
             namespace=namespace,
+            owner=turn_owner(),
         )
     )
     return f"Security scan requested for namespace '{namespace}'. The monitor will pick this up on the next scan cycle and run a security followup."
@@ -45,6 +47,7 @@ def request_sre_investigation(
         context: Brief description of what to investigate.
     """
     from .context_bus import ContextEntry, get_context_bus
+    from .request_context import turn_owner
 
     bus = get_context_bus()
     bus.publish(
@@ -60,6 +63,7 @@ def request_sre_investigation(
                 "context": context,
             },
             namespace=namespace,
+            owner=turn_owner(),
         )
     )
     return f"SRE investigation requested for {resource_kind}/{resource_name} in namespace '{namespace}'. The monitor will investigate on the next scan cycle."

@@ -18,6 +18,9 @@ import os
 from pathlib import Path
 from types import SimpleNamespace
 
+from sre_agent.api import analytics_rest
+from sre_agent.api.analytics_rest import _EMPTY_ACCURACY
+
 GOLDEN = Path(__file__).parent / "fixtures" / "ui_contract" / "investigation.json"
 
 SUPPORTED = {
@@ -127,6 +130,9 @@ def build_contract() -> dict:
             "supported": _investigation_report(SUPPORTED),
             "unsupported": _investigation_report(UNSUPPORTED),
         },
+        # GET /analytics/accuracy. The UI read three fields the agent never sent
+        # and showed "Success rate: NaN%".
+        "accuracy": _EMPTY_ACCURACY,
     }
 
 
@@ -140,6 +146,19 @@ def test_ui_contract_matches_what_the_agent_emits():
         "The agent's investigation payloads changed. Regenerate with UPDATE_UI_CONTRACT=1 and copy the file "
         "to pulse-ui src/kubeview/__fixtures__/agent-contract/investigation.json."
     )
+
+
+def test_accuracy_with_data_has_the_fields_the_contract_pins(monkeypatch):
+    from sre_agent.memory import MemoryManager, memory_tools
+
+    manager = MemoryManager()
+    manager.store.save_runbook("r", "d", "k", [{"name": "list_pods"}])
+    monkeypatch.setattr(memory_tools, "_store", manager.store)
+    live = analytics_rest._compute_accuracy_stats(30)
+    assert live["learning"]["runbook_count"] >= 1  # the real path, not the empty fallback
+    for section in ("quality_trend", "dimensions", "learning", "override_rate"):
+        assert live[section].keys() == _EMPTY_ACCURACY[section].keys()
+    assert live.keys() == _EMPTY_ACCURACY.keys()
 
 
 def test_contract_keeps_the_cases_the_ui_must_draw():

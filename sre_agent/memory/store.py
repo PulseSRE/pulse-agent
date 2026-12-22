@@ -136,6 +136,12 @@ def extract_keywords(text: str) -> str:
     return " ".join(keywords[:20])
 
 
+def _viewer(viewer: str | None) -> str:
+    from ..request_context import get_current_user
+
+    return viewer or get_current_user() or ""
+
+
 class IncidentStore:
     """Database-backed persistence for incidents, runbooks, patterns, and metrics."""
 
@@ -165,13 +171,15 @@ class IncidentStore:
         rejected_tools: int = 0,
         duration_seconds: float = 0,
         score: float = 0,
+        owner: str = "",
     ) -> int:
+        """``owner`` is the person whose chat this was; "" shares it with everyone."""
         keywords = extract_keywords(query)
         cur = self.db.execute(
             """INSERT INTO incidents (timestamp, query, query_keywords, tool_sequence,
                resolution, outcome, namespace, resource_type, error_type,
-               tool_count, rejected_tools, duration_seconds, score)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               tool_count, rejected_tools, duration_seconds, score, owner)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                RETURNING id""",
             (
                 datetime.now(UTC).isoformat(),
@@ -187,6 +195,7 @@ class IncidentStore:
                 rejected_tools,
                 duration_seconds,
                 score,
+                owner,
             ),
         )
         row = cur.fetchone()
@@ -237,10 +246,16 @@ class IncidentStore:
         return getattr(cur, "rowcount", 0)
 
     @db_safe(default=[])
-    def search_incidents(self, query: str, limit: int = 5) -> list[dict]:
+    def search_incidents(self, query: str, limit: int = 5, viewer: str | None = None) -> list[dict]:
+        """Similar incidents ``viewer`` may see: shared ones and their own chats.
+
+        Defaults to the person this chat turn is for.
+        """
         from .retrieval import _tfidf_similarity
 
-        incidents = self.db.fetchall("SELECT * FROM incidents ORDER BY timestamp DESC LIMIT 200")
+        incidents = self.db.fetchall(
+            "SELECT * FROM incidents WHERE owner IN ('', ?) ORDER BY timestamp DESC LIMIT 200", (_viewer(viewer),)
+        )
         if not incidents:
             return []
         documents = [f"{inc['query']} {inc['resolution']}" for inc in incidents]
@@ -253,13 +268,16 @@ class IncidentStore:
         return [inc for sim, inc in ranked if sim > 0.1][:limit]
 
     @db_safe(default=[])
-    def search_low_score_incidents(self, query: str, threshold: float = 0.4, limit: int = 2) -> list[dict]:
+    def search_low_score_incidents(
+        self, query: str, threshold: float = 0.4, limit: int = 2, viewer: str | None = None
+    ) -> list[dict]:
         """Find similar incidents with low scores to surface anti-patterns."""
         from .retrieval import _tfidf_similarity
 
         incidents = self.db.fetchall(
-            "SELECT * FROM incidents WHERE score < ? AND score > 0 ORDER BY timestamp DESC LIMIT 200",
-            (threshold,),
+            "SELECT * FROM incidents WHERE score < ? AND score > 0 AND owner IN ('', ?) "
+            "ORDER BY timestamp DESC LIMIT 200",
+            (threshold, _viewer(viewer)),
         )
         if not incidents:
             return []

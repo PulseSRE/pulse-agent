@@ -454,6 +454,12 @@ def _argo_autosync(namespace: str) -> str | None:
         return None
 
 
+def argo_unchecked_note() -> str:
+    from .gitops_tools import argo_unchecked_note as note
+
+    return note()
+
+
 def system_binding_reason(obj: dict) -> str:
     """Why a binding is the platform's (refused), or ''."""
     meta = obj.get("metadata") or {}
@@ -700,6 +706,8 @@ def plan_grant(args: dict) -> AccessPlan:
             _text(autosync, 400)
             + " A binding created here is not in Git: prefer adding it to the application's source."
         )
+    elif namespace and (note := argo_unchecked_note()):
+        plan.warnings.append(note)
     plan.newly = new_permissions(subject, namespace, plan.rules or []) if plan.rules is not None else None
     plan.dry_run()
     return plan
@@ -837,6 +845,8 @@ def plan_revoke(args: dict) -> AccessPlan:
     )
     if plan.gitops:
         plan.warnings.append(gitops_note(plan.gitops))
+    if plan.namespace and (note := argo_unchecked_note()):
+        plan.warnings.append(note)
     if plan.rules is not None and (is_admin_equivalent(plan.rules) or plan.role["name"] == "cluster-admin"):
         plan.risk_reasons.append(f"{_roleref_text(role_ref)} is admin-equivalent: check another admin keeps access")
     from .request_context import get_current_user

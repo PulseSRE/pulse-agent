@@ -41,13 +41,14 @@ class ContextBusRepository(BaseRepository):
         timestamp_ms: int,
         namespace: str,
         resources_json: str,
+        owner: str = "",
     ) -> None:
         """Insert a context entry."""
         self.db.execute(
             """INSERT INTO context_entries
-               (source, category, summary, details, timestamp, namespace, resources)
-               VALUES (?, ?, ?, ?, ?, ?, ?)""",
-            (source, category, summary, details_json, timestamp_ms, namespace, resources_json),
+               (source, category, summary, details, timestamp, namespace, resources, owner)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (source, category, summary, details_json, timestamp_ms, namespace, resources_json, owner),
         )
 
     def prune_old_entries(self, max_entries: int) -> None:
