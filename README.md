@@ -5,8 +5,8 @@
 # Pulse Agent
 
 <p>
-  <a href="https://github.com/PulseSRE/pulse-agent/releases/tag/v2.40.0"><img src="https://img.shields.io/badge/release-v2.40.0-2563eb?style=for-the-badge" alt="Version"></a>
-  <img src="https://img.shields.io/badge/tools-129_+_MCP-10b981?style=for-the-badge" alt="Tools">
+  <a href="https://github.com/PulseSRE/pulse-agent/releases/tag/v2.41.0"><img src="https://img.shields.io/badge/release-v2.41.0-2563eb?style=for-the-badge" alt="Version"></a>
+  <img src="https://img.shields.io/badge/tools-130_+_MCP-10b981?style=for-the-badge" alt="Tools">
   <img src="https://img.shields.io/badge/skills-7-10b981?style=for-the-badge" alt="Skills">
   <img src="https://img.shields.io/badge/scanners-34-10b981?style=for-the-badge" alt="Scanners">
   <img src="https://img.shields.io/badge/eval_suites-16_(192_scenarios)-10b981?style=for-the-badge" alt="Eval Suites">
@@ -438,7 +438,7 @@ All WebSocket endpoints require `?token=...` query parameter (constant-time comp
 ---
 
 <p align="center">
-  <strong>129 native tools + MCP</strong> &bull; <strong>7 skills</strong> &bull; <strong>34 scanners</strong> &bull; <strong>13 runbooks</strong> &bull; <strong>83 PromQL recipes</strong> &bull; <strong>16 eval suites (192 scenarios)</strong> &bull; <strong>5,700+ tests</strong> &bull; <strong>Migration v044</strong> &bull; <strong>Protocol v2</strong>
+  <strong>130 native tools + MCP</strong> &bull; <strong>7 skills</strong> &bull; <strong>34 scanners</strong> &bull; <strong>13 runbooks</strong> &bull; <strong>83 PromQL recipes</strong> &bull; <strong>16 eval suites (192 scenarios)</strong> &bull; <strong>5,900+ tests</strong> &bull; <strong>Migration v047</strong> &bull; <strong>Protocol v2</strong>
 </p>
 
 <p align="center">

@@ -4,6 +4,11 @@ All notable changes to Pulse Agent are documented in this file.
 
 ## Unreleased
 
+## v2.41.0 (2026-12-23)
+
+Pairs with pulse-ui v2.41.0 and pulse-operator v2.41.0. Ask Pulse from Slack with your own OpenShift permissions (off by default), follow-up chat messages work again, monitoring keeps running with no browser open, and one person's chat no longer feeds another's answers. **Migrations 045 to 047** run on start; they are forward-only, so back up the database before upgrading.
+
+
 - **Pulse in Slack.** People can ask Pulse about the cluster from Slack, and it answers with their own OpenShift permissions ([docs/SLACK.md](docs/SLACK.md)).
   - **Sign-in.** People sign in once from a private, single-use link. Two back ends: the built-in OAuth server (an `OAuthClient`, PKCE; no refresh tokens, so people sign in again when a token expires) and external OIDC (the ID token goes to the API server and is refreshed). Who someone is comes from `SelfSubjectReview`. Tokens are stored AES-256-GCM encrypted (migration 047).
   - **Chat.** Over Socket Mode, so no public endpoint for Slack events. Read-only: no write tools are offered. Direct messages by default; channels only when listed and mentioned. One thread per person, replies in Slack formatting, an Open Pulse link when the answer had tables or charts, `sign in`, `sign out`, `whoami` and `help` commands, one question at a time and a per-person rate limit. Conversations are saved to chat history under the OpenShift user with mode `slack`.
