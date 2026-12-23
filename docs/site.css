@@ -397,3 +397,16 @@ button.btn.primary{background:var(--ink);color:var(--paper)}
 .rp{grid-template-columns:1fr}
 .rp-rail{display:flex;overflow-x:auto;border-right:0;border-bottom:1px solid var(--grid-major);padding:0;grid-row:auto}
 }
+
+/* Capability areas collapsed to one line each (agent page). */
+details.area{align-self:start}
+details.area summary{list-style:none;cursor:pointer;position:relative;padding-right:32px}
+details.area summary::-webkit-details-marker{display:none}
+details.area summary::after{content:"+";position:absolute;right:2px;top:-4px;font:500 24px/1.4 var(--mono);color:var(--ink-3)}
+details.area[open] summary::after{content:"\2212"}
+details.area summary:hover h3{text-decoration:underline;text-underline-offset:4px}
+details.area summary:focus-visible{outline:3px solid var(--ask);outline-offset:4px}
+details.area summary p{font-size:16px;color:var(--ink-2);margin:8px 0 0}
+.areas:has(details){gap:28px 40px}
+.results small{font-size:.5em;font-weight:inherit}
+@media (min-width:1001px){.results:has(div:nth-child(5):last-child){grid-template-columns:repeat(5,1fr)}.results:has(div:nth-child(5):last-child) div+div{padding-left:16px}}
