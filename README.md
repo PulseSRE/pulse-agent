@@ -6,9 +6,9 @@
 
 <p>
   <a href="https://github.com/PulseSRE/pulse-agent/releases/tag/v2.40.0"><img src="https://img.shields.io/badge/release-v2.40.0-2563eb?style=for-the-badge" alt="Version"></a>
-  <img src="https://img.shields.io/badge/tools-144_(108+36_MCP)-10b981?style=for-the-badge" alt="Tools">
+  <img src="https://img.shields.io/badge/tools-129_+_MCP-10b981?style=for-the-badge" alt="Tools">
   <img src="https://img.shields.io/badge/skills-7-10b981?style=for-the-badge" alt="Skills">
-  <img src="https://img.shields.io/badge/scanners-32-10b981?style=for-the-badge" alt="Scanners">
+  <img src="https://img.shields.io/badge/scanners-34-10b981?style=for-the-badge" alt="Scanners">
   <img src="https://img.shields.io/badge/eval_suites-16_(192_scenarios)-10b981?style=for-the-badge" alt="Eval Suites">
   <img src="https://img.shields.io/badge/PromQL%20recipes-83-10b981?style=for-the-badge" alt="PromQL Recipes">
   <img src="https://img.shields.io/badge/license-MIT-6366f1?style=for-the-badge" alt="License">
@@ -134,7 +134,7 @@ See [docs/SKILL_DEVELOPER_GUIDE.md](docs/SKILL_DEVELOPER_GUIDE.md) for creating 
 - **Secret Hygiene** -- Find old unrotated secrets, env-exposed secrets, unused secrets
 
 ### Autonomous Monitor
-- **32 Scanners** -- 8 availability (crashlooping pods, pending pods, failed workloads, image pull errors, DaemonSet gaps, unusual-for-this-workload anomalies, storage, routes & DNS) + 3 infrastructure (nodes, operators, maintenance blockers) + 5 liveness (stuck deletions, admission webhooks, hot reconcile loops, control plane stalls, Pulse self-check) + 5 audit (config, RBAC, deployments, warning events, auth) + 5 predictive trend (memory/disk pressure forecast, HPA exhaustion, error rate acceleration, trend-monitoring health) + 2 each for security, monitoring and resources
+- **34 Scanners** -- 8 availability (crashlooping pods, pending pods, failed workloads, image pull errors, DaemonSet gaps, unusual-for-this-workload anomalies, storage, routes & DNS) + 4 infrastructure (nodes, operators, cloud credentials, maintenance blockers) + 5 liveness (stuck deletions, admission webhooks, hot reconcile loops, control plane stalls, Pulse self-check) + 5 audit (config, RBAC, deployments, warning events, auth) + 6 predictive trend (memory/disk pressure forecast, HPA exhaustion, error rate acceleration, control-plane capacity, trend-monitoring health) + 2 each for security, monitoring and resources
 - **Stable Finding Identity** -- A finding keeps its id while its numbers move ("pending for 6m" then "7m") and while its pods are recreated. Only the scanner that raised a finding can resolve it, so a scanner that skipped a cycle or errored never "resolves" anything, and a fix only gets credit for a condition that really cleared
 - **No Silent Blind Spots** -- A scanner that cannot see (RBAC denied, Prometheus down, an API missing) reports itself degraded with what it could not watch and how to fix it, instead of returning a clean result
 - **Normal For This Workload** -- 7-day per-workload baselines (p50/p95 memory, CPU, restarts) refreshed every 6 hours, so a finding can say "3x this workload's normal" and investigations start from what is unusual
@@ -431,14 +431,14 @@ sre_agent/
 | Endpoint | Description |
 |----------|-------------|
 | `WS /ws/agent` | Auto-routing orchestrated agent (ORCA classifies each message) |
-| `WS /ws/monitor` | Autonomous monitor (32 scanners, auto-fix, predictions) |
+| `WS /ws/monitor` | Autonomous monitor (34 scanners, auto-fix, predictions) |
 
 All WebSocket endpoints require `?token=...` query parameter (constant-time comparison). Protocol v2.
 
 ---
 
 <p align="center">
-  <strong>108 native tools + MCP</strong> &bull; <strong>7 skills</strong> &bull; <strong>32 scanners</strong> &bull; <strong>13 runbooks</strong> &bull; <strong>83 PromQL recipes</strong> &bull; <strong>16 eval suites (192 scenarios)</strong> &bull; <strong>4,225 tests</strong> &bull; <strong>Migration v041</strong> &bull; <strong>Protocol v2</strong>
+  <strong>129 native tools + MCP</strong> &bull; <strong>7 skills</strong> &bull; <strong>34 scanners</strong> &bull; <strong>13 runbooks</strong> &bull; <strong>83 PromQL recipes</strong> &bull; <strong>16 eval suites (192 scenarios)</strong> &bull; <strong>5,700+ tests</strong> &bull; <strong>Migration v044</strong> &bull; <strong>Protocol v2</strong>
 </p>
 
 <p align="center">
