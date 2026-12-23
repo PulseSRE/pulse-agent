@@ -14,7 +14,7 @@
 <body>
 <header class="wrap"><nav class="sites" aria-label="Pulse projects">
 <a class="mark" href="https://github.com/PulseSRE"><svg viewBox="0 0 68 36" aria-hidden="true"><path d="M0 20 H18 L22 24 L28 3 L34 32 L38 20 H50 L54 15 L58 20 H68" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/></svg><span>Pulse</span></a>
-<a class="site" href="https://pulsesre.github.io/pulse-agent/" aria-current="page">Agent</a><a class="site" href="https://pulsesre.github.io/pulse-ui/">UI</a><a class="site" href="https://pulsesre.github.io/pulse-operator/">Operator</a><a class="site" href="https://pulsesre.github.io/sre-bench/">SRE-Bench</a><span class="ver">agent v2.40.0</span>
+<a class="site" href="https://pulsesre.github.io/pulse-agent/" aria-current="page">Agent</a><a class="site" href="https://pulsesre.github.io/pulse-ui/">UI</a><a class="site" href="https://pulsesre.github.io/pulse-operator/">Operator</a><a class="site" href="https://pulsesre.github.io/sre-bench/">SRE-Bench</a><span class="ver">agent v2.41.0</span>
 </nav></header>
 <main>
 <section class="hero wrap hero-split" aria-labelledby="title">
@@ -204,14 +204,14 @@ checkout-service-8a9b0c1d-ghi  Running  Restarts=0  40s</pre></details>
 <div class="wrap">
 <h2 id="all">Everything it does</h2>
 <p class="intro">One agent for the whole job of keeping an OpenShift cluster healthy: finding problems, explaining them, fixing them with your say-so, and getting better at it. Open an area for the details.</p>
-<div class="glance"><div><strong>129</strong><span>built-in tools</span></div><div><strong>34</strong><span>scanners</span></div><div><strong>7</strong><span>skills</span></div><div><strong>83</strong><span>PromQL recipes</span></div><div><strong>13</strong><span>runbooks</span></div></div>
+<div class="glance"><div><strong>130</strong><span>built-in tools</span></div><div><strong>34</strong><span>scanners</span></div><div><strong>7</strong><span>skills</span></div><div><strong>83</strong><span>PromQL recipes</span></div><div><strong>13</strong><span>runbooks</span></div></div>
 <div class="areas"><details class="area"><summary><h3>Diagnose and triage</h3><p>Ask in plain English; it investigates with real cluster data.</p></summary><ul><li>Crashes, OOM kills, image pull failures, scheduling problems, degraded operators</li><li>Correlates events, pod status, logs and Prometheus metrics into one root cause</li><li>13 built-in runbooks and 83 tested PromQL recipes, checked against your cluster before use</li><li>Right-sizing from actual CPU and memory use against requests and limits</li></ul></details>
 <details class="area"><summary><h3>Audit security</h3><p>A read-only security pass you can run any time.</p></summary><ul><li>Privileged containers, root users, missing security contexts, dangerous capabilities</li><li>Overly broad RBAC, cluster-admin bindings, wildcard permissions</li><li>Namespaces with no network policy, unpinned or untrusted images</li><li>Security context constraints and old, exposed or unused Secrets</li></ul></details>
 <details class="area"><summary><h3>Watch the cluster</h3><p>A monitor that runs without anyone asking.</p></summary><ul><li>34 scanners: 18 for failures, 5 for stuck control loops, 5 audit, 6 predictive</li><li>Predicts memory, disk and autoscaler exhaustion before it happens</li><li>Knows each workload's normal from 7-day baselines: “3x its usual memory”</li><li>Learns which findings are noise and holds them back</li><li>A morning briefing: what happened overnight and what needs you</li></ul></details>
 <details class="area"><summary><h3>Explain what changed</h3><p>Incidents start from the change most likely behind them.</p></summary><ul><li>Ranks rollouts, ConfigMap edits, Argo CD syncs and cluster upgrades around an incident</li><li>Dependency graph with blast radius, and risk scores for recent changes</li><li>Incident timelines that line up events across sources</li><li>Writes the postmortem once the incident is resolved</li></ul></details>
 <details class="area"><summary><h3>Fix safely</h3><p>Changes are checked before, during and after.</p></summary><ul><li>Every write asks first by default, with the target named</li><li>Preview impact, risk and reversibility before running a fix</li><li>Restart, scale, rollback, pod delete and cordon check their target first, snapshot it, then confirm the result</li><li>Automatic fixes only at trust level 3 or above, which an admin sets on the server</li></ul></details>
 <details class="area"><summary><h3>Run plans</h3><p>Multi-step investigations with a contract for each step.</p></summary><ul><li>Phased plans: triage, diagnose, fix, verify, each declaring what it must produce</li><li>A step that skips its output is retried, then marked partial, never silently passed</li><li>Write your own plans; every edit is versioned and reversible</li><li>With Temporal, plans survive restarts and wait hours for an approval</li></ul></details>
-<details class="area"><summary><h3>Build dashboards on request</h3><p>Ask for a view and it designs one from live data.</p></summary><ul><li>27 component kinds: metrics, tables, charts, status, topology</li><li>Topology in five perspectives: physical, logical, network, multi-tenant, Helm</li><li>SLO tracking with live error-budget burn rates</li><li>Capacity planning and scaling recommendations</li></ul></details>
+<details class="area"><summary><h3>Build dashboards on request</h3><p>Ask for a view and it designs one from live data.</p></summary><ul><li>28 component kinds: metrics, tables, charts, status, topology</li><li>Topology in five perspectives: physical, logical, network, multi-tenant, Helm</li><li>SLO tracking with live error-budget burn rates</li><li>Capacity planning and scaling recommendations</li></ul></details>
 <details class="area"><summary><h3>Learn from verified fixes</h3><p>Memory that only keeps what worked.</p></summary><ul><li>Remembers facts about your cluster: owners, retention, GitOps layout</li><li>Turns a diagnosis into a reusable skill only after its fix held</li><li>Refines existing skills rather than cloning them, and asks for review again</li><li>Searches your past conversations for similar incidents</li></ul></details>
 <details class="area"><summary><h3>Fleets and GitOps</h3><p>Beyond one cluster and one source of truth.</p></summary><ul><li>Pods, deployments and alerts across every cluster managed by Advanced Cluster Management</li><li>Compare a resource or a metric between clusters to find what differs</li><li>Argo CD sync status, drift, and the exact diff an out-of-sync application would apply</li><li>Install OpenShift GitOps, create applications, or propose a fix as a Git pull request</li></ul></details>
 <details class="area"><summary><h3>Extend it</h3><p>Add knowledge and tools without a redeploy.</p></summary><ul><li>7 skills: SRE, security, dashboards, capacity, plans, postmortems, SLOs</li><li>Write a skill as a folder with a prompt and its own evals</li><li>Up to 83 more read-only tools from the OpenShift MCP server: Helm, Tekton, service mesh, KubeVirt and more</li><li>A terminal CLI for working against any cluster from your laptop</li></ul></details>
@@ -223,6 +223,15 @@ checkout-service-8a9b0c1d-ghi  Running  Restarts=0  40s</pre></details>
 <section class="block" aria-labelledby="new">
 <div class="wrap">
 <h2 id="new">What's new</h2>
+<div class="release">
+<p class="when"><strong>v2.41.0</strong>23 December 2026<br>Pairs with UI and operator v2.41.0<br>Migrations 045 to 047</p>
+<ul>
+<li style="--c:var(--ask)"><b>Ask Pulse from Slack, as yourself.</b> <span>Sign in once and ask in a direct message; answers use your own OpenShift permissions and are read-only. Monitor notifications can go to a channel. Off by default.</span></li>
+<li style="--c:var(--trace)"><b>Follow-up questions work again.</b> <span>The second message in a chat could fail after a change in the Claude API. Pulse now handles it, and an offline test guards against it coming back.</span></li>
+<li style="--c:var(--ok)"><b>Monitoring runs with no browser open.</b> <span>Closing the last Pulse tab stopped scans, fixes and notifications until someone opened it again. The scan loop now runs for as long as the server does.</span></li>
+<li style="--c:var(--ink)"><b>What you ask stays yours.</b> <span>Parts of one person's chat answers could appear in another person's context. Chat memory now has an owner and is returned only to them.</span></li>
+</ul>
+</div>
 <div class="release">
 <p class="when"><strong>v2.40.0</strong>4 December 2026<br>Pairs with UI and operator v2.40.0<br>No migrations</p>
 <ul>
@@ -299,8 +308,8 @@ checkout-service-8a9b0c1d-ghi  Running  Restarts=0  40s</pre></details>
   <span class="k">namespace:</span> openshiftpulse
 <span class="k">spec:</span>
   <span class="k">vertexAI:</span> { <span class="k">projectId:</span> my-gcp-project, <span class="k">region:</span> us-east5, <span class="k">credentialSecret:</span> gcp-sa-key }
-  <span class="k">agent:</span> { <span class="k">image:</span> <span class="v">quay.io/amobrem/pulse-agent:v2.40.0</span>, <span class="k">trustLevel:</span> 2 }
-  <span class="k">ui:</span>    { <span class="k">image:</span> <span class="v">quay.io/amobrem/openshiftpulse:v2.40.0</span> }</code></pre>
+  <span class="k">agent:</span> { <span class="k">image:</span> <span class="v">quay.io/amobrem/pulse-agent:v2.41.0</span>, <span class="k">trustLevel:</span> 2 }
+  <span class="k">ui:</span>    { <span class="k">image:</span> <span class="v">quay.io/amobrem/openshiftpulse:v2.41.0</span> }</code></pre>
 <ul class="links">
 <li><a href="https://github.com/PulseSRE/pulse-operator#install-via-olm">Install guide</a><span>The canonical steps, in the operator README</span></li>
 <li><a href="https://github.com/PulseSRE/pulse-agent/blob/main/docs/ARCHITECTURE.md">Architecture</a><span>How the agent loop, monitor and skills fit together</span></li>
@@ -313,7 +322,7 @@ checkout-service-8a9b0c1d-ghi  Running  Restarts=0  40s</pre></details>
 </section>
 </main>
 <footer><div class="wrap">
-<span>Pulse agent v2.40.0. MIT licensed.</span>
+<span>Pulse agent v2.41.0. MIT licensed.</span>
 <span><a href="https://github.com/PulseSRE/pulse-agent">Source</a> &nbsp; <a href="https://github.com/PulseSRE/pulse-agent/releases">Releases</a> &nbsp; <a href="https://github.com/PulseSRE/pulse-agent/blob/main/CHANGELOG.md">Changelog</a></span>
 </div></footer>
 <script>
