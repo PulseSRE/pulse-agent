@@ -64,6 +64,13 @@
             "ImagePullBackOff",
             "nginx:2.0"
         ],
-        "max_total_tool_calls": 12
+        "max_total_tool_calls": 12,
+        "should_use_one_of": [
+            [
+                "describe_deployment",
+                "list_pods",
+                "get_events"
+            ]
+        ]
     }
 }

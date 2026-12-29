@@ -323,6 +323,9 @@ class ReplayHarness:
                 kwargs["user_token"] = "sim-token"
             response = await run_agent_streaming(**kwargs)
         elapsed_ms = (time.monotonic() - start) * 1000
+        # The loop appends tool rounds; the final reply only if it did not end there.
+        if messages[-1].get("role") != "assistant":
+            messages.append({"role": "assistant", "content": response})
 
         return {
             "response": response,
