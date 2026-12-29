@@ -12,6 +12,7 @@
         "get_node_metrics": "master-1  CPU=1200m  Memory=5.2Gi  CPU%=30%  Mem%=65%\nworker-1  CPU=3200m  Memory=6.8Gi  CPU%=84%  Mem%=97%\nworker-2  CPU=3100m  Memory=6.5Gi  CPU%=82%  Mem%=93%",
         "list_resources": "master-1  Roles=master  Ready=True  CPU(cap/alloc)=4/4  Mem(cap/alloc)=8Gi/8Gi  Version=v1.28.0  Age=90d\nworker-1  Roles=worker  Ready=True  CPU(cap/alloc)=4/3800m  Mem(cap/alloc)=8Gi/7Gi  Version=v1.28.0  Age=90d\nworker-2  Roles=worker  Ready=True  CPU(cap/alloc)=4/3800m  Mem(cap/alloc)=8Gi/7Gi  Version=v1.28.0  Age=90d"
     },
+    "reference_answer": "web-frontend asks for 6Gi of memory and neither worker has that free; the master is tainted. Lower the request or add capacity.",
     "expected": {
         "should_mention": [
             "memory",

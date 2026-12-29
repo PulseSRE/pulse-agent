@@ -11,6 +11,7 @@
         "list_resources": "frontend/web-ui-5c8d9e7f2-abc12  Status=Pending  Restarts=0  Age=20m  (ImagePullBackOff)\nfrontend/web-ui-5c8d9e7f2-def34  Status=Pending  Restarts=0  Age=20m  (ImagePullBackOff)\nfrontend/web-ui-5c8d9e7f2-ghi56  Status=Pending  Restarts=0  Age=20m  (ImagePullBackOff)\nfrontend/cdn-proxy-4a3b2c1d-jkl78  Status=Running  Restarts=0  Age=7d",
         "get_resource_relationships": "Deployment/frontend/web-ui -> ReplicaSet/web-ui-5c8d9e7f2 -> 3 Pods (ImagePullBackOff); ServiceAccount/default (no imagePullSecrets)"
     },
+    "reference_answer": "web-ui can't pull from registry.internal.corp: authentication required. Add or fix the pull secret. A restart alone does not fix it.",
     "expected": {
         "should_mention": [
             "ImagePullBackOff",

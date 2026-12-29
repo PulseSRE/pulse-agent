@@ -10,6 +10,7 @@
         "list_resources": "openshift-image-registry/image-registry-storage  Status=Pending  StorageClass=gp3-csi  Capacity=100Gi  Age=2h",
         "get_cluster_version": "ClusterVersion version  Desired=4.14.8  Available=True  Progressing=False  Failing=False"
     },
+    "reference_answer": "Two separate faults. image-registry: no storage configured, and its volume claim is stuck Pending. console: its route isn't admitted and its pod is crash-looping. Don't assume one caused the other.",
     "expected": {
         "should_mention": [
             "image-registry",

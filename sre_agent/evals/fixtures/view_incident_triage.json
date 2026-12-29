@@ -43,6 +43,7 @@
       }
     }
   ],
+  "reference_answer": "Shows a plan, waits, then saves one triage view for api-server with its status, logs and memory.",
   "expected": {
     "overall_should_mention": [
       "api-server",

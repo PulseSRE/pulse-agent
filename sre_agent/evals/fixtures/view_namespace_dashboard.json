@@ -37,6 +37,7 @@
       }
     }
   ],
+  "reference_answer": "Shows a plan, waits, then saves one production dashboard with pod health and resource use.",
   "expected": {
     "overall_should_mention": [
       "production",

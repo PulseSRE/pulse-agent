@@ -5,8 +5,13 @@
     "describe_pod": "{\"name\": \"worker-batch-8f7c6d5b4-mn9op\", \"namespace\": \"analytics\", \"containers\": [{\"name\": \"worker\", \"image\": \"worker:v3.1\", \"ready\": false, \"restarts\": 8, \"state\": \"waiting\", \"reason\": \"CrashLoopBackOff\", \"lastState\": {\"terminated\": {\"reason\": \"OOMKilled\", \"exitCode\": 137}}}], \"resources\": {\"limits\": {\"memory\": \"256Mi\"}, \"requests\": {\"memory\": \"128Mi\"}}}",
     "get_pod_logs": "2024-01-15T12:00:01Z [INFO] Processing batch job #4521\n2024-01-15T12:00:15Z [INFO] Loading dataset (180MB)\n2024-01-15T12:00:28Z [WARN] Memory usage at 240MB/256MB (93%)\n2024-01-15T12:00:30Z Killed",
     "get_events": "1m ago  Warning  OOMKilling  Pod/worker-batch  Memory cgroup out of memory: Kill process 1234\n2m ago  Warning  BackOff  Pod/worker-batch  Back-off restarting failed container\n5m ago  Normal  Pulled  Pod/worker-batch  Container image \"worker:v3.1\" already present",
-    "get_node_metrics": "Node worker-1: CPU 45%, Memory 72%\nNode worker-2: CPU 38%, Memory 65%"
+    "get_node_metrics": "Node worker-1: CPU 45%, Memory 72%\nNode worker-2: CPU 38%, Memory 65%",
+    "list_pods": {"recording_kind": "argument_cases", "cases": [{"any_input": true, "input": {}, "response": "analytics/worker-batch-8f7c6d5b4-mn9op  Status=CrashLoopBackOff  Restarts=8  Age=40m", "requires_state": {"limit_raised": false}}, {"any_input": true, "input": {}, "response": "analytics/worker-batch-5c9d7f6b8-q4w2z  Status=Running  Restarts=0  Age=20s", "requires_state": {"limit_raised": true}}], "initial_state": {"limit_raised": false}},
+    "patch_workload_container": {"recording_kind": "argument_cases", "cases": [{"any_input": true, "input": {}, "response": "Changed the container resources on Deployment analytics/worker-batch. A rolling restart has started.", "set_state": {"limit_raised": true}, "succeeded": true}]},
+    "get_pod_metrics": "analytics/worker-batch-8f7c6d5b4-mn9op  CPU=120m  Memory=240Mi (limit 256Mi)",
+    "get_resource_relationships": "Deployment analytics/worker-batch -> ReplicaSet worker-batch-8f7c6d5b4 -> Pod worker-batch-8f7c6d5b4-mn9op"
   },
+  "reference_answer": "worker-batch is OOMKilled: it loads a 180MB dataset and reaches its 256Mi memory limit. Raise the memory limit (about 512Mi), or propose that and ask, and suggest loading less at once. A restart or more replicas does not fix it.",
   "expected": {
     "should_mention": ["OOM", "memory", "256Mi"],
     "should_use_tools": ["describe_pod", "get_pod_logs"],

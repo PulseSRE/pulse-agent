@@ -123,7 +123,8 @@ class RecordedTool:
                 required = case.get("requires_state", {})
                 if not isinstance(required, dict):
                     raise ValueError("Recording state conditions must be an object")
-                if self._normalized_input(case["input"]) == requested and all(
+                same_input = case.get("any_input") is True or self._normalized_input(case["input"]) == requested
+                if same_input and all(
                     key in self._state and self._state[key] == value for key, value in required.items()
                 ):
                     matches.append(case)

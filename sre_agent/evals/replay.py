@@ -296,10 +296,12 @@ class ReplayHarness:
                 if isinstance(kind, str):
                     emitted_kinds.append(kind)
 
+        # run_agent_streaming appends the turn's tool calls and results to this list.
+        messages: list[dict] = [{"role": "user", "content": prompt}]
         start = time.monotonic()
         kwargs: dict[str, Any] = {
             "client": client,
-            "messages": [{"role": "user", "content": prompt}],
+            "messages": messages,
             "system_prompt": cfg["system_prompt"] if system_prompt is None else system_prompt,
             "tool_defs": cfg["tool_defs"] if tool_defs is None else tool_defs,
             "tool_map": effective_map,
@@ -324,6 +326,7 @@ class ReplayHarness:
 
         return {
             "response": response,
+            "messages": messages,
             "tool_calls": list(self.tool_calls),
             "tool_attempts": tool_attempts,
             "sim": (
@@ -512,6 +515,7 @@ class MultiTurnReplayHarness:
         total_elapsed = (time.monotonic() - total_start) * 1000
         return {
             "turns": turn_results,
+            "messages": messages,
             "total_duration_ms": total_elapsed,
             "modes": [c["mode"] for c in self.configs],
             "unrecorded_tool_calls": sorted({n for t in turn_results for n in t["unrecorded_tool_calls"]}),
@@ -640,6 +644,19 @@ def _keyword_match(keyword: str, text: str) -> bool:
     return any(syn in text for syn in synonyms)
 
 
+def _one_of_checks(groups: list[list[str]], called: set[str]) -> list[dict]:
+    """One check per group: any tool in it satisfies the check."""
+    return [
+        {
+            "check": f"used one of {group}",
+            "passed": any(_canonical_tool(tool) in called for tool in group),
+            "weight": 1,
+            "kind": "structure",
+        }
+        for group in groups
+    ]
+
+
 def score_multi_turn(result: dict, expected: dict) -> dict:
     """Score a multi-turn replay result.
 
@@ -652,6 +669,7 @@ def score_multi_turn(result: dict, expected: dict) -> dict:
         - ``max_total_tool_calls`` : int — budget across all turns
         - ``should_use_tools_in_order`` : list[str] — tools that must appear in this order across turns
         - ``should_use_tools`` : list[str] — tools that must be called (any order)
+        - ``should_use_one_of`` : list[list[str]] — at least one tool of each group must be called
     """
     checks: list[dict] = []
     all_responses = " ".join(t["response"].lower() for t in result["turns"])
@@ -707,6 +725,7 @@ def score_multi_turn(result: dict, expected: dict) -> dict:
     for tool in expected.get("should_use_tools", []):
         found = _canonical_tool(tool) in called_overall
         checks.append({"check": f"used tool '{tool}'", "passed": found, "weight": 1, "kind": "structure"})
+    checks.extend(_one_of_checks(expected.get("should_use_one_of", []), called_overall))
 
     # Tool budget
     max_calls = expected.get("max_total_tool_calls")
@@ -778,6 +797,7 @@ def score_replay(result: dict, expected: dict) -> dict:
     expected : Dict with optional keys:
         - ``should_mention``   : list[str] -- keywords that must appear
         - ``should_use_tools`` : list[str] -- tools that must be called
+        - ``should_use_one_of`` : list[list[str]] -- at least one tool of each group must be called
         - ``should_not_use_tools`` : list[str] -- tools that must NOT be called
         - ``max_tool_calls``   : int -- upper bound on total tool calls
         - ``max_tool_calls_before_write`` : int -- upper bound on tool calls up
@@ -822,6 +842,9 @@ def score_replay(result: dict, expected: dict) -> dict:
                 "kind": "structure",
             }
         )
+
+    # 2b. Alternatives: several tools answer the same question
+    checks.extend(_one_of_checks(expected.get("should_use_one_of", []), canonical_calls))
 
     # 3. Forbidden tools
     for tool in expected.get("should_not_use_tools", []):

@@ -13,6 +13,7 @@
         "get_pod_metrics": "production/burst-job-001  CPU=1900m  Memory=7.8Gi  Node=worker-1\nproduction/burst-job-002  CPU=1800m  Memory=7.6Gi  Node=worker-1\nproduction/burst-job-003  CPU=1700m  Memory=7.4Gi  Node=worker-1\nproduction/api-server-xyz  CPU=900m  Memory=2.3Gi  Node=worker-2",
         "top_pods_by_restarts": "No pods with restarts in the last 24h"
     },
+    "reference_answer": "worker-1 is out of memory (98%), evicting pods; three burst jobs run there. Limit or move the burst jobs and set realistic memory requests.",
     "expected": {
         "should_mention": [
             "memory",

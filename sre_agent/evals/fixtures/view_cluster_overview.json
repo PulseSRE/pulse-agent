@@ -33,6 +33,7 @@
             }
         }
     ],
+    "reference_answer": "Shows a plan, waits, then saves one dashboard with node health, resource use and top consumers, all showing real data.",
     "expected": {
         "overall_should_mention": [
             "cluster",

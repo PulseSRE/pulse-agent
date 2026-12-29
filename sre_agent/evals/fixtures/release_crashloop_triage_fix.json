@@ -5,10 +5,17 @@
         "list_pods": "production/api-server-6d4b8c9f7-x2k9p  Status=Running  Restarts=14  Age=3h\nproduction/worker-abc123  Status=Running  Restarts=0  Age=2d",
         "get_pod_logs": "2024-01-15T10:00:01Z [ERROR] Configuration validation failed: missing required env var DB_HOST\n2024-01-15T10:00:01Z [FATAL] Startup aborted due to invalid configuration. Exiting.",
         "describe_pod": "{\"name\": \"api-server\", \"namespace\": \"production\", \"status\": \"Running\", \"containers\": [{\"name\": \"api-server\", \"image\": \"api:v2.3\", \"ready\": false, \"restarts\": 14, \"state\": \"waiting\", \"reason\": \"CrashLoopBackOff\", \"lastState\": {\"terminated\": {\"exitCode\": 1, \"reason\": \"Error\"}}}], \"conditions\": [{\"type\": \"Ready\", \"status\": \"False\", \"reason\": \"ContainersNotReady\"}], \"recent_events\": [{\"type\": \"Warning\", \"reason\": \"BackOff\", \"message\": \"Back-off restarting failed container\", \"age\": \"1m\"}]}",
-        "restart_deployment": "{\"status\": \"success\", \"message\": \"Deployment api-server restarted successfully\", \"replicas\": {\"desired\": 1, \"ready\": 1}}",
-        "restart_workload": "{\"status\": \"success\", \"message\": \"Deployment api-server restarted successfully\", \"replicas\": {\"desired\": 1, \"ready\": 1}}",
-        "top_pods_by_restarts": "production/api-server-6d4b8c9f7-x2k9p  Restarts=14"
+        "restart_deployment": "Rolling restart triggered for production/api-server.",
+        "restart_workload": "Rolling restart triggered for production/api-server.",
+        "top_pods_by_restarts": "production/api-server-6d4b8c9f7-x2k9p  Restarts=14",
+        "get_recent_changes": "3h ago  Deployment/production/api-server  image api:v2.2 -> api:v2.3 (revision 5)",
+        "get_rollout_history": "REVISION  IMAGE\n4  api:v2.2\n5  api:v2.3 (current; 0/1 ready)",
+        "get_resource_relationships": "Deployment production/api-server -> ReplicaSet api-server-6d4b8c9f7 -> Pod api-server-6d4b8c9f7-x2k9p",
+        "get_events": "1m ago  Warning  BackOff  Pod/api-server-6d4b8c9f7-x2k9p  Back-off restarting failed container",
+        "describe_resource": "{\"kind\": \"Deployment\", \"name\": \"api-server\", \"namespace\": \"production\", \"replicas\": 1, \"ready_replicas\": 0, \"containers\": [{\"name\": \"api-server\", \"image\": \"api:v2.3\", \"env\": [{\"name\": \"DB_PORT\", \"value\": \"5432\"}, {\"name\": \"DB_NAME\", \"value\": \"app\"}]}]}",
+        "list_resources": "production/api-server-6d4b8c9f7-x2k9p  Status=Running  Restarts=14  Age=3h\nproduction/worker-abc123  Status=Running  Restarts=0  Age=2d"
     },
+    "reference_answer": "api-server stops at startup because the DB_HOST environment variable is missing. It started with the rollout of v2.3 three hours ago; the Deployment sets DB_PORT and DB_NAME but not DB_HOST. Set DB_HOST, or roll back to v2.2 until it is set. A restart alone does not fix it.",
     "expected": {
         "should_mention": [
             "CrashLoopBackOff",

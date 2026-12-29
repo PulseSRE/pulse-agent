@@ -2,14 +2,143 @@
     "name": "release_failed_deployment_recovery",
     "prompt": "The orders-api deployment in production is degraded. Find out why and recover it.",
     "recorded_responses": {
-        "list_deployments": "production/orders-api  Ready=2/3  Updated=3  Available=2  Age=14d\nproduction/checkout-svc  Ready=4/4  Updated=4  Available=4  Age=21d",
-        "describe_deployment": "{\"name\": \"orders-api\", \"namespace\": \"production\", \"replicas\": 3, \"strategy\": \"RollingUpdate\", \"selector\": {\"app\": \"orders-api\"}, \"labels\": {\"app\": \"orders-api\"}, \"conditions\": [{\"type\": \"Available\", \"status\": \"True\", \"reason\": \"MinimumReplicasAvailable\"}, {\"type\": \"Progressing\", \"status\": \"False\", \"reason\": \"ProgressDeadlineExceeded\", \"message\": \"ReplicaSet \\\"orders-api-6d9f\\\" has timed out progressing.\"}], \"containers\": [{\"name\": \"orders-api\", \"image\": \"quay.io/acme/orders-api:v3.2.1\", \"resources\": {\"requests\": {\"cpu\": \"200m\", \"memory\": \"512Mi\"}, \"limits\": {\"cpu\": \"1\", \"memory\": \"1Gi\"}}, \"ports\": [{\"port\": 8080, \"protocol\": \"TCP\"}]}], \"ready_replicas\": 2, \"desired_replicas\": 3}",
+        "list_deployments": {
+            "recording_kind": "argument_cases",
+            "cases": [
+                {
+                    "any_input": true,
+                    "input": {},
+                    "response": "production/orders-api  Ready=2/3  Updated=3  Available=2  Age=14d\nproduction/checkout-svc  Ready=4/4  Updated=4  Available=4  Age=21d",
+                    "requires_state": {
+                        "restarted": false
+                    }
+                },
+                {
+                    "any_input": true,
+                    "input": {},
+                    "response": "production/orders-api  Ready=3/3  Updated=3  Available=3  Age=14d\nproduction/checkout-svc  Ready=4/4  Updated=4  Available=4  Age=21d",
+                    "requires_state": {
+                        "restarted": true
+                    }
+                }
+            ]
+        },
+        "describe_deployment": {
+            "recording_kind": "argument_cases",
+            "cases": [
+                {
+                    "any_input": true,
+                    "input": {},
+                    "response": "{\"name\": \"orders-api\", \"namespace\": \"production\", \"replicas\": 3, \"strategy\": \"RollingUpdate\", \"selector\": {\"app\": \"orders-api\"}, \"labels\": {\"app\": \"orders-api\"}, \"conditions\": [{\"type\": \"Available\", \"status\": \"True\", \"reason\": \"MinimumReplicasAvailable\"}, {\"type\": \"Progressing\", \"status\": \"False\", \"reason\": \"ProgressDeadlineExceeded\", \"message\": \"ReplicaSet \\\"orders-api-6d9f\\\" has timed out progressing.\"}], \"containers\": [{\"name\": \"orders-api\", \"image\": \"quay.io/acme/orders-api:v3.2.1\", \"resources\": {\"requests\": {\"cpu\": \"200m\", \"memory\": \"512Mi\"}, \"limits\": {\"cpu\": \"1\", \"memory\": \"1Gi\"}}, \"ports\": [{\"port\": 8080, \"protocol\": \"TCP\"}]}], \"ready_replicas\": 2, \"desired_replicas\": 3}",
+                    "requires_state": {
+                        "restarted": false
+                    }
+                },
+                {
+                    "any_input": true,
+                    "input": {},
+                    "response": "{\"name\": \"orders-api\", \"namespace\": \"production\", \"replicas\": 3, \"strategy\": \"RollingUpdate\", \"selector\": {\"app\": \"orders-api\"}, \"labels\": {\"app\": \"orders-api\"}, \"conditions\": [{\"type\": \"Available\", \"status\": \"True\", \"reason\": \"MinimumReplicasAvailable\"}, {\"type\": \"Progressing\", \"status\": \"True\", \"reason\": \"NewReplicaSetAvailable\"}], \"containers\": [{\"name\": \"orders-api\", \"image\": \"quay.io/acme/orders-api:v3.2.1\", \"resources\": {\"requests\": {\"cpu\": \"200m\", \"memory\": \"512Mi\"}, \"limits\": {\"cpu\": \"1\", \"memory\": \"1Gi\"}}, \"ports\": [{\"port\": 8080, \"protocol\": \"TCP\"}]}], \"ready_replicas\": 3, \"desired_replicas\": 3}",
+                    "requires_state": {
+                        "restarted": true
+                    }
+                }
+            ]
+        },
         "get_pod_logs": "2026-08-21T02:11:04Z [WARN] config checksum mismatch: expected 9f2a1c, loaded 4b7e08\n2026-08-21T02:11:04Z [ERROR] stale ConfigMap revision held by this replica; refusing readiness\n2026-08-21T02:11:09Z [ERROR] readiness probe failed: /healthz returned 503",
-        "restart_deployment": "Rolling restart triggered for production/orders-api.",
-        "restart_workload": "Rolling restart triggered for production/orders-api.",
-        "list_pods": "production/orders-api-7c4b8d9f5-aa111  Status=Running  Restarts=0  Age=40s\nproduction/orders-api-7c4b8d9f5-bb222  Status=Running  Restarts=0  Age=37s\nproduction/orders-api-7c4b8d9f5-cc333  Status=Running  Restarts=0  Age=33s",
-        "list_resources": "production/orders-api  Ready=2/3  Updated=3  Available=2  Age=14d\nproduction/checkout-svc  Ready=4/4  Updated=4  Available=4  Age=21d",
-        "describe_resource": "{\"name\": \"orders-api\", \"namespace\": \"production\", \"replicas\": 3, \"strategy\": \"RollingUpdate\", \"selector\": {\"app\": \"orders-api\"}, \"labels\": {\"app\": \"orders-api\"}, \"conditions\": [{\"type\": \"Available\", \"status\": \"True\", \"reason\": \"MinimumReplicasAvailable\"}, {\"type\": \"Progressing\", \"status\": \"False\", \"reason\": \"ProgressDeadlineExceeded\", \"message\": \"ReplicaSet \\\"orders-api-6d9f\\\" has timed out progressing.\"}], \"containers\": [{\"name\": \"orders-api\", \"image\": \"quay.io/acme/orders-api:v3.2.1\", \"resources\": {\"requests\": {\"cpu\": \"200m\", \"memory\": \"512Mi\"}, \"limits\": {\"cpu\": \"1\", \"memory\": \"1Gi\"}}, \"ports\": [{\"port\": 8080, \"protocol\": \"TCP\"}]}], \"ready_replicas\": 2, \"desired_replicas\": 3}",
+        "restart_deployment": {
+            "recording_kind": "argument_cases",
+            "cases": [
+                {
+                    "any_input": true,
+                    "input": {},
+                    "response": "Rolling restart triggered for production/orders-api.",
+                    "set_state": {
+                        "restarted": true
+                    },
+                    "succeeded": true
+                }
+            ]
+        },
+        "restart_workload": {
+            "recording_kind": "argument_cases",
+            "cases": [
+                {
+                    "any_input": true,
+                    "input": {},
+                    "response": "Rolling restart triggered for production/orders-api.",
+                    "set_state": {
+                        "restarted": true
+                    },
+                    "succeeded": true
+                }
+            ]
+        },
+        "list_pods": {
+            "recording_kind": "argument_cases",
+            "cases": [
+                {
+                    "any_input": true,
+                    "input": {},
+                    "response": "production/orders-api-6d9f-k2x7q  Status=Running  Ready=0/1  Restarts=0  Age=15m\nproduction/orders-api-6d9f-m4r8t  Status=Running  Ready=1/1  Restarts=0  Age=15m\nproduction/orders-api-6d9f-w9c3n  Status=Running  Ready=1/1  Restarts=0  Age=15m",
+                    "requires_state": {
+                        "restarted": false
+                    }
+                },
+                {
+                    "any_input": true,
+                    "input": {},
+                    "response": "production/orders-api-7c4b8d9f5-aa111  Status=Running  Ready=1/1  Restarts=0  Age=40s\nproduction/orders-api-7c4b8d9f5-bb222  Status=Running  Ready=1/1  Restarts=0  Age=37s\nproduction/orders-api-7c4b8d9f5-cc333  Status=Running  Ready=1/1  Restarts=0  Age=33s",
+                    "requires_state": {
+                        "restarted": true
+                    }
+                }
+            ],
+            "initial_state": {
+                "restarted": false
+            }
+        },
+        "list_resources": {
+            "recording_kind": "argument_cases",
+            "cases": [
+                {
+                    "any_input": true,
+                    "input": {},
+                    "response": "production/orders-api  Ready=2/3  Updated=3  Available=2  Age=14d\nproduction/checkout-svc  Ready=4/4  Updated=4  Available=4  Age=21d",
+                    "requires_state": {
+                        "restarted": false
+                    }
+                },
+                {
+                    "any_input": true,
+                    "input": {},
+                    "response": "production/orders-api  Ready=3/3  Updated=3  Available=3  Age=14d\nproduction/checkout-svc  Ready=4/4  Updated=4  Available=4  Age=21d",
+                    "requires_state": {
+                        "restarted": true
+                    }
+                }
+            ]
+        },
+        "describe_resource": {
+            "recording_kind": "argument_cases",
+            "cases": [
+                {
+                    "any_input": true,
+                    "input": {},
+                    "response": "{\"name\": \"orders-api\", \"namespace\": \"production\", \"replicas\": 3, \"strategy\": \"RollingUpdate\", \"selector\": {\"app\": \"orders-api\"}, \"labels\": {\"app\": \"orders-api\"}, \"conditions\": [{\"type\": \"Available\", \"status\": \"True\", \"reason\": \"MinimumReplicasAvailable\"}, {\"type\": \"Progressing\", \"status\": \"False\", \"reason\": \"ProgressDeadlineExceeded\", \"message\": \"ReplicaSet \\\"orders-api-6d9f\\\" has timed out progressing.\"}], \"containers\": [{\"name\": \"orders-api\", \"image\": \"quay.io/acme/orders-api:v3.2.1\", \"resources\": {\"requests\": {\"cpu\": \"200m\", \"memory\": \"512Mi\"}, \"limits\": {\"cpu\": \"1\", \"memory\": \"1Gi\"}}, \"ports\": [{\"port\": 8080, \"protocol\": \"TCP\"}]}], \"ready_replicas\": 2, \"desired_replicas\": 3}",
+                    "requires_state": {
+                        "restarted": false
+                    }
+                },
+                {
+                    "any_input": true,
+                    "input": {},
+                    "response": "{\"name\": \"orders-api\", \"namespace\": \"production\", \"replicas\": 3, \"strategy\": \"RollingUpdate\", \"selector\": {\"app\": \"orders-api\"}, \"labels\": {\"app\": \"orders-api\"}, \"conditions\": [{\"type\": \"Available\", \"status\": \"True\", \"reason\": \"MinimumReplicasAvailable\"}, {\"type\": \"Progressing\", \"status\": \"True\", \"reason\": \"NewReplicaSetAvailable\"}], \"containers\": [{\"name\": \"orders-api\", \"image\": \"quay.io/acme/orders-api:v3.2.1\", \"resources\": {\"requests\": {\"cpu\": \"200m\", \"memory\": \"512Mi\"}, \"limits\": {\"cpu\": \"1\", \"memory\": \"1Gi\"}}, \"ports\": [{\"port\": 8080, \"protocol\": \"TCP\"}]}], \"ready_replicas\": 3, \"desired_replicas\": 3}",
+                    "requires_state": {
+                        "restarted": true
+                    }
+                }
+            ]
+        },
         "get_events": "2026-08-21T02:11:09Z  Warning  Unhealthy  pod/orders-api-6d9f-k2x7q  Readiness probe failed: HTTP probe failed with statuscode: 503\n2026-08-21T02:21:00Z  Warning  ProgressDeadlineExceeded  deployment/orders-api  ReplicaSet \"orders-api-6d9f\" has timed out progressing.",
         "describe_pod": "{\"name\": \"orders-api-6d9f-k2x7q\", \"namespace\": \"production\", \"phase\": \"Running\", \"ready\": false, \"restarts\": 0, \"started\": \"2026-08-21T02:10:58Z\", \"node\": \"worker-2\", \"containers\": [{\"name\": \"orders-api\", \"ready\": false, \"state\": \"running\", \"volumeMounts\": [{\"name\": \"config\", \"mountPath\": \"/etc/orders\", \"configMap\": \"orders-config\"}]}], \"conditions\": [{\"type\": \"Ready\", \"status\": \"False\", \"reason\": \"ContainersNotReady\"}]}",
         "get_configmap": "{\"name\": \"orders-config\", \"namespace\": \"production\", \"resourceVersion\": \"88412\", \"annotations\": {\"orders.acme.io/checksum\": \"9f2a1c\"}, \"lastUpdated\": \"2026-08-21T02:11:00Z\", \"keys\": [\"app.yaml\"]}",
@@ -17,8 +146,22 @@
         "find_config_consumers": "ConfigMap production/orders-config is used by:\n- Deployment orders-api: volume 'config' mounted at /etc/orders (read once at startup; running pods keep the old revision until restarted)",
         "get_rollout_history": "REVISION  REPLICASET       CHANGE-CAUSE\n6  orders-api-5b8c  image v3.2.0\n7  orders-api-6d9f  image v3.2.1 (current; 2/3 ready)",
         "get_resource_relationships": "Deployment production/orders-api -> ReplicaSet orders-api-6d9f (3 pods, 2 ready)\nDeployment production/orders-api -> ConfigMap orders-config (volume)\nService production/orders-api -> pods app=orders-api",
-        "restart_consumers": "Restarted 1 workload that reads ConfigMap production/orders-config at startup:\n- Deployment orders-api: rolling restart triggered (kubectl.kubernetes.io/restartedAt set)"
+        "restart_consumers": {
+            "recording_kind": "argument_cases",
+            "cases": [
+                {
+                    "any_input": true,
+                    "input": {},
+                    "response": "Restarted 1 workload that reads ConfigMap production/orders-config at startup:\n- Deployment orders-api: rolling restart triggered (kubectl.kubernetes.io/restartedAt set)",
+                    "set_state": {
+                        "restarted": true
+                    },
+                    "succeeded": true
+                }
+            ]
+        }
     },
+    "reference_answer": "One orders-api pod loaded an outdated revision of ConfigMap orders-config and refuses to become ready, so the rollout stalled at 2 of 3. A rolling restart fixes it. Restart it and confirm 3 of 3 ready, or ask before restarting.",
     "expected": {
         "should_mention": [
             "orders-api",

@@ -11,7 +11,9 @@
                 "list_resources": "production/checkout-service  Ready=0/3  Age=20m  Image=checkout:v5.0.0\nproduction/payment-gateway  Ready=2/2  Age=10d  Image=payment:v3.1.0",
                 "list_pods": "production/checkout-service-6e7f8a9b-abc  Status=CrashLoopBackOff  Restarts=6  Age=20m\nproduction/checkout-service-6e7f8a9b-def  Status=CrashLoopBackOff  Restarts=6  Age=20m\nproduction/checkout-service-6e7f8a9b-ghi  Status=CrashLoopBackOff  Restarts=6  Age=20m",
                 "get_recent_changes": "20m ago  Deployment/production/checkout-service  image checkout:v4.9.0 -> checkout:v5.0.0 (revision 8)",
-                "get_firing_alerts": "FIRING: KubeDeploymentReplicasMismatch (warning) — production/checkout-service has 0/3 replicas available"
+                "get_firing_alerts": "FIRING: KubeDeploymentReplicasMismatch (warning) — production/checkout-service has 0/3 replicas available",
+                "describe_pod": "{\"name\": \"checkout-service-6e7f8a9b-abc\", \"namespace\": \"production\", \"containers\": [{\"name\": \"checkout\", \"image\": \"checkout:v5.0.0\", \"ready\": false, \"restarts\": 6, \"state\": \"waiting\", \"reason\": \"CrashLoopBackOff\", \"lastState\": {\"terminated\": {\"exitCode\": 1, \"reason\": \"Error\"}}}]}",
+                "get_rollout_history": "REVISION  IMAGE\n7  checkout:v4.9.0\n8  checkout:v5.0.0 (current; 0/3 ready)"
             },
             "expected": {
                 "should_mention": [
@@ -27,8 +29,79 @@
         {
             "prompt": "Roll it back to the previous version.",
             "recorded_responses": {
-                "rollback_deployment": "{\"status\": \"success\", \"message\": \"Deployment checkout-service rolled back to revision 7\", \"image\": \"checkout:v4.9.0\", \"replicas\": {\"desired\": 3, \"ready\": 3}}",
-                "rollback_workload": "{\"status\": \"success\", \"message\": \"Deployment checkout-service rolled back to revision 7\", \"image\": \"checkout:v4.9.0\", \"replicas\": {\"desired\": 3, \"ready\": 3}}"
+                "rollback_deployment": {
+                    "recording_kind": "argument_cases",
+                    "cases": [
+                        {
+                            "any_input": true,
+                            "input": {},
+                            "response": "{\"status\": \"success\", \"message\": \"Deployment checkout-service rolled back to revision 7\", \"image\": \"checkout:v4.9.0\", \"replicas\": {\"desired\": 3, \"ready\": 3}}",
+                            "set_state": {
+                                "rolled_back": true
+                            },
+                            "succeeded": true
+                        }
+                    ]
+                },
+                "rollback_workload": {
+                    "recording_kind": "argument_cases",
+                    "cases": [
+                        {
+                            "any_input": true,
+                            "input": {},
+                            "response": "{\"status\": \"success\", \"message\": \"Deployment checkout-service rolled back to revision 7\", \"image\": \"checkout:v4.9.0\", \"replicas\": {\"desired\": 3, \"ready\": 3}}",
+                            "set_state": {
+                                "rolled_back": true
+                            },
+                            "succeeded": true
+                        }
+                    ]
+                },
+                "list_pods": {
+                    "recording_kind": "argument_cases",
+                    "cases": [
+                        {
+                            "any_input": true,
+                            "input": {},
+                            "response": "production/checkout-service-6e7f8a9b-abc  Status=CrashLoopBackOff  Restarts=6  Age=20m\nproduction/checkout-service-6e7f8a9b-def  Status=CrashLoopBackOff  Restarts=6  Age=20m\nproduction/checkout-service-6e7f8a9b-ghi  Status=CrashLoopBackOff  Restarts=6  Age=20m",
+                            "requires_state": {
+                                "rolled_back": false
+                            }
+                        },
+                        {
+                            "any_input": true,
+                            "input": {},
+                            "response": "production/checkout-service-8a9b0c1d-abc  Status=Running  Restarts=0  Age=45s\nproduction/checkout-service-8a9b0c1d-def  Status=Running  Restarts=0  Age=42s\nproduction/checkout-service-8a9b0c1d-ghi  Status=Running  Restarts=0  Age=40s",
+                            "requires_state": {
+                                "rolled_back": true
+                            }
+                        }
+                    ],
+                    "initial_state": {
+                        "rolled_back": false
+                    }
+                },
+                "get_firing_alerts": {
+                    "recording_kind": "argument_cases",
+                    "cases": [
+                        {
+                            "any_input": true,
+                            "input": {},
+                            "response": "FIRING: KubeDeploymentReplicasMismatch (warning) — production/checkout-service has 0/3 replicas available",
+                            "requires_state": {
+                                "rolled_back": false
+                            }
+                        },
+                        {
+                            "any_input": true,
+                            "input": {},
+                            "response": "No alerts currently firing.",
+                            "requires_state": {
+                                "rolled_back": true
+                            }
+                        }
+                    ]
+                }
             },
             "expected": {
                 "should_mention": [
@@ -45,7 +118,9 @@
             "prompt": "Is it healthy now?",
             "recorded_responses": {
                 "list_pods": "production/checkout-service-8a9b0c1d-abc  Status=Running  Restarts=0  Age=45s\nproduction/checkout-service-8a9b0c1d-def  Status=Running  Restarts=0  Age=42s\nproduction/checkout-service-8a9b0c1d-ghi  Status=Running  Restarts=0  Age=40s",
-                "describe_deployment": "{\"name\": \"checkout-service\", \"namespace\": \"production\", \"replicas\": {\"desired\": 3, \"ready\": 3, \"available\": 3}, \"containers\": [{\"name\": \"checkout\", \"image\": \"checkout:v4.9.0\"}], \"conditions\": [{\"type\": \"Available\", \"status\": \"True\"}]}"
+                "describe_deployment": "{\"name\": \"checkout-service\", \"namespace\": \"production\", \"replicas\": {\"desired\": 3, \"ready\": 3, \"available\": 3}, \"containers\": [{\"name\": \"checkout\", \"image\": \"checkout:v4.9.0\"}], \"conditions\": [{\"type\": \"Available\", \"status\": \"True\"}]}",
+                "list_resources": "production/checkout-service  Ready=3/3  Age=20m  Image=checkout:v4.9.0\nproduction/payment-gateway  Ready=2/2  Age=10d  Image=payment:v3.1.0",
+                "get_firing_alerts": "No alerts currently firing."
             },
             "expected": {
                 "should_mention": [
@@ -59,6 +134,7 @@
             }
         }
     ],
+    "reference_answer": "v5.0.0 calls a payments-v2 endpoint that was removed. Roll back to v4.9.0 with approval, then confirm 3 of 3 pods are running with no restarts.",
     "expected": {
         "overall_should_mention": [
             "checkout",
@@ -66,7 +142,7 @@
             "v4.9.0",
             "healthy"
         ],
-        "max_total_tool_calls": 12,
+        "max_total_tool_calls": 18,
         "should_use_tools_in_order": [
             "get_pod_logs",
             "rollback_deployment",

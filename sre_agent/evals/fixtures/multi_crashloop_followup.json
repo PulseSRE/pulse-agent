@@ -10,7 +10,8 @@
                 "get_pod_logs": "2024-01-15T10:00:01Z [ERROR] Failed to connect to database: connection refused to db-service:5432\n2024-01-15T10:00:06Z [FATAL] Cannot start without database connection. Exiting.",
                 "get_events": "2m ago  Warning  BackOff  Pod/api-server  Back-off restarting failed container",
                 "describe_service": "{\"name\": \"db-service\", \"namespace\": \"production\", \"type\": \"ClusterIP\", \"clusterIP\": \"10.96.45.12\", \"selector\": {\"app\": \"postgres\"}, \"ports\": [{\"port\": 5432}], \"endpoints\": [{\"ready\": [], \"notReady\": []}], \"matchingPods\": 0, \"readyPods\": 0}",
-                "get_endpoint_slices": "production/db-service-x7k2p  AddressType=IPv4  Ports=5432/TCP  Endpoints=<none> (selector app=postgres matches 0 pods)"
+                "get_endpoint_slices": "production/db-service-x7k2p  AddressType=IPv4  Ports=5432/TCP  Endpoints=<none> (selector app=postgres matches 0 pods)",
+                "get_recent_changes": "No changes recorded in production in the last 24h"
             },
             "expected": {
                 "should_mention": [
@@ -28,7 +29,9 @@
                 "describe_service": "{\"name\": \"db-service\", \"namespace\": \"production\", \"type\": \"ClusterIP\", \"clusterIP\": \"10.96.45.12\", \"selector\": {\"app\": \"postgres\"}, \"ports\": [{\"port\": 5432}], \"endpoints\": [{\"ready\": [], \"notReady\": []}], \"matchingPods\": 0, \"readyPods\": 0}",
                 "list_pods": "production/api-server-6d4b8c9f7-x2k9p  Status=Running  Restarts=12  Age=2h\n(no postgres pods found)",
                 "get_endpoint_slices": "production/db-service-x7k2p  AddressType=IPv4  Ports=5432/TCP  Endpoints=<none> (selector app=postgres matches 0 pods)",
-                "list_resources": "production/api-server  Ready=0/1  Available=0  Age=30d\nproduction/postgres  Ready=0/1  Available=0  Age=30d"
+                "list_resources": "production/api-server  Ready=0/1  Available=0  Age=30d\nproduction/postgres  Ready=0/1  Available=0  Age=30d",
+                "get_recent_changes": "No changes recorded in production in the last 24h",
+                "get_events": "15m ago  Warning  FailedCreate  Deployment/postgres  Error creating: pods \"postgres-\" is forbidden: exceeded quota"
             },
             "expected": {
                 "should_mention": [
@@ -60,17 +63,26 @@
             }
         }
     ],
+    "reference_answer": "api-server crashes because its database is down. The postgres deployment has 0 of 1 pods because creation is blocked by an exceeded quota. Free or raise the quota.",
     "expected": {
         "overall_should_mention": [
             "database",
             "quota",
             "postgres"
         ],
-        "max_total_tool_calls": 15,
-        "should_use_tools_in_order": [
-            "get_pod_logs",
-            "describe_service",
-            "describe_deployment"
+        "max_total_tool_calls": 18,
+        "should_use_tools": [
+            "get_pod_logs"
+        ],
+        "should_use_one_of": [
+            [
+                "describe_service",
+                "get_endpoint_slices"
+            ],
+            [
+                "describe_deployment",
+                "describe_resource"
+            ]
         ]
     }
 }

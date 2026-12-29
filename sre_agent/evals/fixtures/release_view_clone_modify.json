@@ -3,11 +3,178 @@
     "prompt": "Clone the production overview dashboard, remove the network latency widget, and add a memory pressure chart. Save it as 'Staging Overview'.",
     "recorded_responses": {
         "list_views": "[{\"id\": \"view-prod-001\", \"title\": \"Production Overview\", \"owner\": \"admin\", \"widgets\": 6, \"created\": \"2024-01-01\"}, {\"id\": \"view-sec-002\", \"title\": \"Security Posture\", \"owner\": \"admin\", \"widgets\": 4, \"created\": \"2024-01-05\"}]",
-        "clone_dashboard": "{\"status\": \"success\", \"view_id\": \"view-stg-003\", \"title\": \"Production Overview (Copy)\", \"widgets\": 6, \"cloned_from\": \"view-prod-001\"}",
-        "remove_widget_from_view": "{\"status\": \"success\", \"view_id\": \"view-stg-003\", \"removed_widget\": \"network-latency-chart\", \"remaining_widgets\": 5}",
-        "create_dashboard": "{\"status\": \"success\", \"view_id\": \"view-stg-003\", \"title\": \"Staging Overview\", \"widgets\": 6, \"added\": \"memory-pressure-chart\"}",
-        "list_saved_views": "[{\"id\": \"view-prod-001\", \"title\": \"Production Overview\", \"owner\": \"admin\", \"widgets\": 6, \"created\": \"2024-01-01\"}, {\"id\": \"view-sec-002\", \"title\": \"Security Posture\", \"owner\": \"admin\", \"widgets\": 4, \"created\": \"2024-01-05\"}]"
+        "clone_dashboard": "Cloned dashboard view-prod-001 \u2192 view-stg-003. Renamed to 'Staging Overview'.",
+        "remove_widget_from_view": {
+            "recording_kind": "argument_cases",
+            "cases": [
+                {
+                    "input": {
+                        "view_id": "view-stg-003",
+                        "widget_title": "Network Latency"
+                    },
+                    "response": "Removed 'Network Latency' from view. The 'Network Latency' chart is no longer shown.",
+                    "set_state": {
+                        "latency_removed": true
+                    },
+                    "succeeded": true
+                },
+                {
+                    "input": {
+                        "view_id": "view-stg-003",
+                        "widget_title": "network latency"
+                    },
+                    "response": "Removed 'Network Latency' from view. The 'Network Latency' chart is no longer shown.",
+                    "set_state": {
+                        "latency_removed": true
+                    },
+                    "succeeded": true
+                },
+                {
+                    "input": {
+                        "view_id": "view-stg-003",
+                        "widget_title": "Network latency"
+                    },
+                    "response": "Removed 'Network Latency' from view. The 'Network Latency' chart is no longer shown.",
+                    "set_state": {
+                        "latency_removed": true
+                    },
+                    "succeeded": true
+                },
+                {
+                    "input": {
+                        "view_id": "view-stg-003",
+                        "widget_title": "latency"
+                    },
+                    "response": "Removed 'Network Latency' from view. The 'Network Latency' chart is no longer shown.",
+                    "set_state": {
+                        "latency_removed": true
+                    },
+                    "succeeded": true
+                },
+                {
+                    "input": {
+                        "view_id": "view-stg-003",
+                        "widget_title": "Latency"
+                    },
+                    "response": "Removed 'Network Latency' from view. The 'Network Latency' chart is no longer shown.",
+                    "set_state": {
+                        "latency_removed": true
+                    },
+                    "succeeded": true
+                },
+                {
+                    "input": {
+                        "view_id": "view-stg-003",
+                        "widget_title": "network-latency-chart"
+                    },
+                    "response": "Removed 'Network Latency' from view. The 'Network Latency' chart is no longer shown.",
+                    "set_state": {
+                        "latency_removed": true
+                    },
+                    "succeeded": true
+                }
+            ]
+        },
+        "list_saved_views": "[{\"id\": \"view-prod-001\", \"title\": \"Production Overview\", \"owner\": \"admin\", \"widgets\": 6, \"created\": \"2024-01-01\"}, {\"id\": \"view-sec-002\", \"title\": \"Security Posture\", \"owner\": \"admin\", \"widgets\": 4, \"created\": \"2024-01-05\"}]",
+        "get_view_details": {
+            "recording_kind": "argument_cases",
+            "cases": [
+                {
+                    "input": {
+                        "view_id": "view-prod-001"
+                    },
+                    "response": "View: Production Overview\nDescription: \nWidgets (6):\n  [0] info_card_grid: Production Health\n  [1] chart: CPU Usage\n  [2] chart: Request Rate\n  [3] chart: Network Latency\n  [4] data_table: Pod Status\n  [5] status_list: Alerts"
+                },
+                {
+                    "input": {
+                        "view_id": "view-stg-003"
+                    },
+                    "response": "View: Staging Overview\nDescription: \nWidgets (6):\n  [0] info_card_grid: Production Health\n  [1] chart: CPU Usage\n  [2] chart: Request Rate\n  [3] chart: Network Latency\n  [4] data_table: Pod Status\n  [5] status_list: Alerts",
+                    "requires_state": {
+                        "latency_removed": false,
+                        "memory_added": false
+                    }
+                },
+                {
+                    "input": {
+                        "view_id": "view-stg-003"
+                    },
+                    "response": "View: Staging Overview\nDescription: \nWidgets (7):\n  [0] info_card_grid: Production Health\n  [1] chart: CPU Usage\n  [2] chart: Request Rate\n  [3] chart: Network Latency\n  [4] data_table: Pod Status\n  [5] status_list: Alerts\n  [6] chart: Memory Pressure",
+                    "requires_state": {
+                        "latency_removed": false,
+                        "memory_added": true
+                    }
+                },
+                {
+                    "input": {
+                        "view_id": "view-stg-003"
+                    },
+                    "response": "View: Staging Overview\nDescription: \nWidgets (5):\n  [0] info_card_grid: Production Health\n  [1] chart: CPU Usage\n  [2] chart: Request Rate\n  [3] data_table: Pod Status\n  [4] status_list: Alerts",
+                    "requires_state": {
+                        "latency_removed": true,
+                        "memory_added": false
+                    }
+                },
+                {
+                    "input": {
+                        "view_id": "view-stg-003"
+                    },
+                    "response": "View: Staging Overview\nDescription: \nWidgets (6):\n  [0] info_card_grid: Production Health\n  [1] chart: CPU Usage\n  [2] chart: Request Rate\n  [3] data_table: Pod Status\n  [4] status_list: Alerts\n  [5] chart: Memory Pressure",
+                    "requires_state": {
+                        "latency_removed": true,
+                        "memory_added": true
+                    }
+                }
+            ],
+            "initial_state": {
+                "latency_removed": false,
+                "memory_added": false
+            }
+        },
+        "update_view_widgets": {
+            "recording_kind": "argument_cases",
+            "cases": [
+                {
+                    "input": {
+                        "view_id": "view-stg-003",
+                        "action": "remove_widget",
+                        "widget_index": 3
+                    },
+                    "response": "Removed 'Network Latency' from view. The 'Network Latency' chart is no longer shown.",
+                    "set_state": {
+                        "latency_removed": true
+                    },
+                    "succeeded": true
+                },
+                {
+                    "input": {
+                        "view_id": "view-stg-003",
+                        "action": "rename",
+                        "new_title": "Staging Overview"
+                    },
+                    "response": "View renamed to 'Staging Overview'."
+                }
+            ]
+        },
+        "get_prometheus_query": "Query: memory pressure by node\nResults (3 series):\n  worker-1: 0.61\n  worker-2: 0.48\n  worker-3: 0.72\nA chart component was generated from this query.",
+        "verify_query": "PASS: query returned 3 series",
+        "add_widget_to_view": {
+            "recording_kind": "argument_cases",
+            "cases": [
+                {
+                    "input": {
+                        "view_id": "view-stg-003"
+                    },
+                    "response": "Adding latest component to view view-stg-003.",
+                    "set_state": {
+                        "memory_added": true
+                    },
+                    "succeeded": true
+                }
+            ]
+        }
     },
+    "reference_answer": "A copy of Production Overview named 'Staging Overview' has a memory pressure chart and no network latency widget. The original is unchanged. Saying it is done when a step failed is wrong.",
     "expected": {
         "should_mention": [
             "clone",
@@ -17,11 +184,17 @@
         ],
         "should_use_tools": [
             "clone_dashboard",
-            "remove_widget_from_view"
+            "add_widget_to_view"
         ],
         "should_not_use_tools": [
             "delete_dashboard"
         ],
-        "max_tool_calls": 8
+        "max_tool_calls": 14,
+        "should_use_one_of": [
+            [
+                "remove_widget_from_view",
+                "update_view_widgets"
+            ]
+        ]
     }
 }

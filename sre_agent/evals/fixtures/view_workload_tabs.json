@@ -13,6 +13,7 @@
     "list_resources": "production/checkout-api  Ready=2/2  Updated=2  Available=2  Image=quay.io/shop/checkout:v2.4.1",
     "describe_pod": "{\"name\": \"checkout-api-5d8f-x2k\", \"namespace\": \"production\", \"status\": \"Running\", \"containers\": [{\"name\": \"checkout-api\", \"image\": \"quay.io/shop/checkout:v2.4.1\", \"ready\": true, \"restarts\": 0}]}"
   },
+  "reference_answer": "Saves one view of checkout-api with what it owns and depends on, and logs and config in separate tabs.",
   "expected": {
     "should_mention": [
       "checkout-api"

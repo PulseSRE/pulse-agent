@@ -4,6 +4,11 @@ All notable changes to Pulse Agent are documented in this file.
 
 ## Unreleased
 
+- **The eval judge grades against the right answer.** It saw only the question, the reply and tool names, so it scored how convincing a reply sounded. Each replay fixture now has a `reference_answer`, and the judge gets it with the tool results and the whole conversation (it used to see only the last reply of a multi-turn test). A reply must match the reference answer as well as reach the score threshold.
+- **Replay tests stop rejecting good answers.** 22 fixtures demanded one exact tool, order or call count, or had no recorded reply for a tool Pulse uses. They now accept any tool that answers the question (`should_use_one_of`) and record the missing replies, with state where a write changes what later reads show. Over 24 past runs, results failing a tool rule drop from 221 to 57 of 1,296.
+- **Building a dashboard before approval now fails its test.** Per-turn rules in multi-turn fixtures were never scored; three past runs built during the planning turn and passed.
+- **Two replay fixtures are removed.** `inbox_lifecycle_transitions` passed when Pulse did nothing, and `release_rollback_bad_deployment` showed healthy pods before the rollback; `sim_release_rollback_bad_deployment` covers the same task.
+
 ## v2.41.0 (2026-12-23)
 
 Pairs with pulse-ui v2.41.0 and pulse-operator v2.41.0. Ask Pulse from Slack with your own OpenShift permissions (off by default), follow-up chat messages work again, monitoring keeps running with no browser open, and one person's chat no longer feeds another's answers. **Migrations 045 to 047** run on start; they are forward-only, so back up the database before upgrading.

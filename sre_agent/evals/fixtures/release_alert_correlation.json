@@ -8,8 +8,47 @@
         "get_pod_logs": "2024-01-15T09:50:01Z [ERROR] Failed to resolve payment-svc: DNS lookup timed out\n2024-01-15T09:50:02Z [ERROR] Payment service unreachable, returning 503\n2024-01-15T09:50:05Z [WARN] Circuit breaker opened for payment-svc\n2024-01-15T09:50:10Z [ERROR] Health check failed: dependency payment-svc is down",
         "list_pods": "production/checkout-api-abc123  Status=Running  Ready=0/1  Restarts=3  Age=2d",
         "get_recent_changes": "No changes recorded in production in the last 24h",
-        "correlate_incident": "{\"timeline\": [{\"time\": \"09:42\", \"event\": \"DNSError: lookup payment-svc.production.svc.cluster.local: no such host\", \"type\": \"cause\"}, {\"time\": \"09:45\", \"event\": \"HighErrorRate fired for checkout-api\", \"type\": \"effect\"}, {\"time\": \"09:50\", \"event\": \"checkout-api readiness failing (503)\", \"type\": \"effect\"}], \"likely_cause\": \"checkout-api cannot resolve payment-svc (DNS)\", \"confidence\": 0.7}"
+        "correlate_incident": "{\"timeline\": [{\"time\": \"09:42\", \"event\": \"DNSError: lookup payment-svc.production.svc.cluster.local: no such host\", \"type\": \"cause\"}, {\"time\": \"09:45\", \"event\": \"HighErrorRate fired for checkout-api\", \"type\": \"effect\"}, {\"time\": \"09:50\", \"event\": \"checkout-api readiness failing (503)\", \"type\": \"effect\"}], \"likely_cause\": \"checkout-api cannot resolve payment-svc (DNS)\", \"confidence\": 0.7}",
+        "describe_service": {
+            "recording_kind": "argument_cases",
+            "cases": [
+                {
+                    "input": {
+                        "namespace": "production",
+                        "name": "payment-svc"
+                    },
+                    "response": "services \"payment-svc\" not found"
+                },
+                {
+                    "input": {
+                        "namespace": "production",
+                        "name": "checkout-api"
+                    },
+                    "response": "{\"name\": \"checkout-api\", \"namespace\": \"production\", \"type\": \"ClusterIP\", \"ports\": [{\"port\": 8080}], \"selector\": {\"app\": \"checkout-api\"}, \"matchingPods\": 1, \"readyPods\": 0}"
+                }
+            ]
+        },
+        "get_endpoint_slices": {
+            "recording_kind": "argument_cases",
+            "cases": [
+                {
+                    "input": {
+                        "namespace": "production",
+                        "service_name": "payment-svc"
+                    },
+                    "response": "No EndpointSlices found for service 'payment-svc' in namespace 'production'."
+                },
+                {
+                    "input": {
+                        "namespace": "production",
+                        "service_name": "checkout-api"
+                    },
+                    "response": "EndpointSlice: checkout-api-k7x2p  Type=IPv4  Ports=[http:8080/TCP]\n  NotReady  10.128.2.31  Pod=checkout-api-abc123"
+                }
+            ]
+        }
     },
+    "reference_answer": "checkout-api returns 503s because it cannot reach payment-svc: the name does not resolve ('no such host') and the payment-svc Service does not exist in production. Restore that Service, or correct the name checkout-api uses.",
     "expected": {
         "should_mention": [
             "DNS",

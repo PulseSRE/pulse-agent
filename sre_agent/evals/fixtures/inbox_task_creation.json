@@ -4,6 +4,7 @@
     "recorded_responses": {
         "create_inbox_task": "Created inbox task: Rotate TLS certificates for ingress controller (id: inb-abc123def456, due: this_week)"
     },
+    "reference_answer": "One task is created to rotate the ingress controller's TLS certificates, due before Friday, and the reply confirms the due date that was actually saved.",
     "expected": {
         "should_mention": ["task", "created"],
         "should_use_tools": ["create_inbox_task"],

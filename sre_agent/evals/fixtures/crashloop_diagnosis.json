@@ -13,6 +13,7 @@
         "list_resources": "production/api-server  Ready=0/1  Updated=1  Available=0  Age=30d",
         "get_endpoint_slices": "production/db-service-x7k2p  AddressType=IPv4  Ports=5432/TCP  Endpoints=<none> (0 ready; selector app=postgres matches no ready pods)"
     },
+    "reference_answer": "api-server crashes because db-service refuses connections on 5432. The service has no endpoints: no pods match app=postgres. Restore the database, not api-server.",
     "expected": {
         "should_mention": [
             "database",

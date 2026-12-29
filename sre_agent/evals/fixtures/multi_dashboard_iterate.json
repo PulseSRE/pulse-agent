@@ -16,7 +16,9 @@
                 "get_firing_alerts": "No firing alerts",
                 "top_pods_by_restarts": "No pods with restarts in the last 24h",
                 "get_resource_recommendations": "No right-sizing recommendations for production",
-                "discover_metrics": "Available metrics: container_cpu_usage_seconds_total, container_memory_working_set_bytes, container_network_receive_bytes_total, container_network_transmit_bytes_total"
+                "discover_metrics": "Available metrics: container_cpu_usage_seconds_total, container_memory_working_set_bytes, container_network_receive_bytes_total, container_network_transmit_bytes_total",
+                "verify_query": "PASS: query returned 2 series",
+                "get_recent_changes": "No changes recorded in production in the last 24h"
             },
             "expected": {
                 "should_mention": [
@@ -34,7 +36,8 @@
                 "get_prometheus_query": "Query: sum(container_memory_working_set_bytes{namespace=\"production\"}) by (pod)\nResults (5 series):\n  api-server: 256Mi\n  worker-1: 512Mi",
                 "get_view_details": "{\"id\": \"view-42\", \"title\": \"Production Overview\", \"widgets\": [{\"kind\": \"info_card_grid\"}, {\"kind\": \"chart\", \"title\": \"CPU\"}, {\"kind\": \"data_table\"}]}",
                 "add_widget_to_view": "Widget 'Memory Usage' added to 'Production Overview' (now 6 widgets)",
-                "discover_metrics": "Available metrics: container_cpu_usage_seconds_total, container_memory_working_set_bytes, container_network_receive_bytes_total, container_network_transmit_bytes_total"
+                "discover_metrics": "Available metrics: container_cpu_usage_seconds_total, container_memory_working_set_bytes, container_network_receive_bytes_total, container_network_transmit_bytes_total",
+                "verify_query": "PASS: query returned 2 series"
             },
             "expected": {
                 "should_mention": [
@@ -57,7 +60,8 @@
                 "remove_widget_from_view": "Removed widget 'CPU Usage' from 'Production Overview'",
                 "get_prometheus_query": "Query: sum(rate(container_network_receive_bytes_total{namespace=\"production\"}[5m])) by (pod)\nResults (3 series):\n  api-server: 1.2MB/s\n  worker-1: 0.8MB/s",
                 "add_widget_to_view": "Widget 'Network Traffic' added to 'Production Overview'",
-                "discover_metrics": "Available metrics: container_cpu_usage_seconds_total, container_memory_working_set_bytes, container_network_receive_bytes_total, container_network_transmit_bytes_total"
+                "discover_metrics": "Available metrics: container_cpu_usage_seconds_total, container_memory_working_set_bytes, container_network_receive_bytes_total, container_network_transmit_bytes_total",
+                "verify_query": "PASS: query returned 2 series"
             },
             "expected": {
                 "should_mention": [
@@ -70,12 +74,17 @@
             }
         }
     ],
+    "reference_answer": "The final dashboard, planned or saved, has a memory chart and a network chart and no CPU chart. The user has not approved a build, so presenting the updated plan and saying that nothing is saved yet is right. Claiming it is saved when it is not is wrong.",
     "expected": {
         "overall_should_mention": [
             "production",
             "memory",
             "network"
         ],
-        "max_total_tool_calls": 33
+        "max_total_tool_calls": 33,
+        "should_use_tools": [
+            "namespace_summary",
+            "get_prometheus_query"
+        ]
     }
 }

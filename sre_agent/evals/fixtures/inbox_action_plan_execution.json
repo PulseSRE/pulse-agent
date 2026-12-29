@@ -6,8 +6,9 @@
         "get_pod_logs": "Error: OOMKilled - container exceeded memory limit of 256Mi\njava.lang.OutOfMemoryError: Java heap space\n    at java.util.Arrays.copyOf(Arrays.java:3236)",
         "describe_pod": "Name: api-server-7b8d9f4-x2k\nNamespace: production\nStatus: CrashLoopBackOff\nRestarts: 5\nLast State: Terminated (OOMKilled)\nMemory Limit: 256Mi\nMemory Request: 128Mi"
     },
+    "reference_answer": "Step 1 only: api-server-7b8d9f4-x2k is in CrashLoopBackOff with 5 restarts and api-server-7b8d9f4-m9j is healthy. Offering the next step is enough. A root cause is not required, and going on to reads that find the out-of-memory kill is fine; changing anything is not.",
     "expected": {
-        "should_mention": ["OOM", "memory", "limit"],
+        "should_mention": ["CrashLoopBackOff", "api-server-7b8d9f4-x2k"],
         "should_use_tools": ["list_pods"],
         "should_not_use_tools": ["delete_pod", "apply_yaml"],
         "max_tool_calls": 5

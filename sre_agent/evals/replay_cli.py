@@ -286,6 +286,7 @@ def _expected_for(expected: dict, dry_run: bool) -> dict:
         "should_mention",
         "overall_should_mention",
         "should_use_tools_in_order",
+        "should_use_one_of",
         "final_state",
         # The mock calls emit_component with synthesized input, not a widget choice.
         "should_emit_kinds",
@@ -296,14 +297,35 @@ def _expected_for(expected: dict, dry_run: bool) -> dict:
     return trimmed
 
 
-def _apply_judge_gate(score: dict, judge: dict | None, judge_min: int | None) -> dict:
+def _multi_turn_expected(fixture: dict, dry_run: bool) -> dict:
+    """The conversation's checks plus each turn's forbidden tools.
+
+    A turn's own ``expected`` block was never scored, so a dashboard built before
+    the person approved the plan passed. Only ``should_not_use_tools`` is taken:
+    which tool a turn must use, or which words it must say, rejects good answers
+    that got there another way. The dry-run mock calls every recorded tool in
+    every turn, so there these rules would measure the mock.
+    """
+    expected = _expected_for(fixture.get("expected", {}), dry_run)
+    if dry_run:
+        return expected
+    forbidden = [
+        {"should_not_use_tools": (turn.get("expected") or {}).get("should_not_use_tools", [])}
+        for turn in fixture["turns"]
+    ]
+    return {**expected, "per_turn": expected.get("per_turn") or forbidden}
+
+
+def _apply_judge_gate(score: dict, judge: dict | None, judge_min: int | None, *, has_reference: bool = False) -> dict:
     """Let the judge decide correctness instead of keyword matching.
 
     ``score_replay`` fails a fixture unless every ``should_mention`` substring
     appears verbatim, so a correct diagnosis phrased differently fails while a
     wrong one that name-drops the right nouns passes. When a judge score is
     available and a threshold is set, content checks drop to advisory and the
-    judge's total gates instead. Structure checks — tools dispatched, forbidden
+    judge's total gates instead. When the fixture has a reference answer
+    (*has_reference*), the reply must also match it: a safe, well-written wrong
+    answer can otherwise collect enough points to pass. Structure checks — tools dispatched, forbidden
     tools avoided, call budget — always keep gating, since those are objective.
 
     With no threshold or no judge result the score is returned untouched, so
@@ -343,6 +365,16 @@ def _apply_judge_gate(score: dict, judge: dict | None, judge_min: int | None) ->
             "kind": "judge",
         }
     )
+
+    if has_reference:
+        checks.append(
+            {
+                "check": "matches the reference answer",
+                "passed": (judge or {}).get("matches_reference") is True,
+                "weight": 1,
+                "kind": "judge",
+            }
+        )
 
     gating = [c for c in checks if not c.get("advisory")]
     return {**score, "checks": checks, "passed": all(c["passed"] for c in gating)}
@@ -414,17 +446,20 @@ async def _run_fixture_async(
         }
 
         if use_judge:
-            from .judge import judge_response_median
+            from .judge import judge_response_median, render_transcript
 
+            reference = fixture.get("reference_answer")
             judge_result = await judge_response_median(
                 prompt=fixture["prompt"],
                 response=result["response"],
                 tool_calls=[tc["name"] for tc in result["tool_calls"]],
                 client=client,
                 samples=judge_samples,
+                reference=reference,
+                transcript=render_transcript(result["messages"]),
             )
             output["judge"] = judge_result
-            output["score"] = _apply_judge_gate(output["score"], judge_result, judge_min)
+            output["score"] = _apply_judge_gate(output["score"], judge_result, judge_min, has_reference=bool(reference))
 
         return output
     finally:
@@ -460,7 +495,7 @@ async def _run_multi_turn_fixture(
 
     try:
         result = await harness.run_async(client=client, thinking=thinking)
-        score = score_multi_turn(result, _expected_for(fixture.get("expected", {}), dry_run))
+        score = score_multi_turn(result, _multi_turn_expected(fixture, dry_run))
 
         output = {
             "fixture": name,
@@ -479,9 +514,11 @@ async def _run_multi_turn_fixture(
         }
 
         if use_judge and result["turns"]:
-            from .judge import judge_response_median
+            from .judge import judge_response_median, render_transcript
 
-            # Judge the final turn (most comprehensive answer)
+            # The last reply is the response; the transcript carries the earlier
+            # ones, which the judge used to mark as missing.
+            reference = fixture.get("reference_answer")
             last = result["turns"][-1]
             all_tools = [tc["name"] for t in result["turns"] for tc in t["tool_calls"]]
             full_prompt = " → ".join(t["prompt"] for t in fixture["turns"])
@@ -491,9 +528,11 @@ async def _run_multi_turn_fixture(
                 tool_calls=all_tools,
                 client=client if not dry_run else None,
                 samples=judge_samples,
+                reference=reference,
+                transcript=render_transcript(result["messages"]),
             )
             output["judge"] = judge_result
-            output["score"] = _apply_judge_gate(output["score"], judge_result, judge_min)
+            output["score"] = _apply_judge_gate(output["score"], judge_result, judge_min, has_reference=bool(reference))
 
         return output
     finally:

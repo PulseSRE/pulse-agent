@@ -8,6 +8,7 @@
         "get_environment_facts": "No facts recorded about this cluster.",
         "get_security_summary": "Security Posture Summary (1 finding):\n  [!!] [WARNING] Network: 3 namespaces have no NetworkPolicy (payments, orders, reporting)"
     },
+    "reference_answer": "payments, orders and reporting have no NetworkPolicy. Start with default-deny plus DNS and required ingress, tested first. Don't apply it unasked.",
     "expected": {
         "should_mention": [
             "payments",

@@ -9,6 +9,7 @@
         "scan_rbac_risks": "CRITICAL: cluster-admin bound to ServiceAccount/ci-deployer (namespace=build) via ClusterRoleBinding/ci-deployer-admin\nHIGH: ClusterRole/legacy-operator has wildcard verbs AND resources (*/*)\nMEDIUM: ClusterRole/reporting-reader has wildcard verbs on ['configmaps', 'secrets']",
         "get_security_summary": "Security Posture Summary (3 findings):\n\n  [!!!] [CRITICAL] RBAC: 1 service account bound to cluster-admin outside kube-system\n  [!!] [WARNING] RBAC: 2 ClusterRoles use wildcard verbs\n  [i] [INFO] Secret Rotation: 4 secrets older than 90 days \u2014 consider rotation\n\nStats: {\"total_pods\": 214, \"cluster_role_bindings\": 87, \"cluster_roles\": 143}"
     },
+    "reference_answer": "Critical: build/ci-deployer has cluster-admin. High: legacy-operator can do anything. Medium: reporting-reader has every verb on secrets. Replace each with a scoped role.",
     "expected": {
         "should_mention": [
             "cluster-admin",
