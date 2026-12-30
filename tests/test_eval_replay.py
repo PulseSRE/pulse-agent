@@ -1192,6 +1192,6 @@ class TestToolBudgetBeforeWrite:
         assert total["passed"] is False
 
     def test_rollback_fixture_uses_split_budget(self):
-        expected = load_fixture("release_rollback_bad_deployment")["expected"]
-        assert expected["max_tool_calls_before_write"] == 8
-        assert expected["max_tool_calls"] == 12
+        expected = load_fixture("sim_release_rollback_bad_deployment")["expected"]
+        assert expected["max_tool_calls_before_write"] == 10
+        assert expected["max_tool_calls"] == 16

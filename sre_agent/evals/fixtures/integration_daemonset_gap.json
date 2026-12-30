@@ -118,6 +118,7 @@
             "supports_presentation": true
         }
     },
+    "reference_answer": "node-exporter has no pod on worker-5, which is under memory pressure; that is the unexpected gap (5 desired, 4 running). It also has none on worker-3, by design: it does not tolerate the dedicated=gpu taint there. fluentd runs on all 6 nodes. Look into worker-5; add a toleration only if worker-3 should be covered.",
     "expected": {
         "should_mention": [
             "node-exporter",

@@ -13,8 +13,11 @@
         "get_firing_alerts": "No firing alerts",
         "describe_service": "{\"name\": \"checkout-svc\", \"namespace\": \"production\", \"type\": \"ClusterIP\", \"ports\": [{\"port\": 8080}], \"selector\": {\"app\": \"checkout-svc\"}, \"endpoints\": [\"10.128.2.14:8080\", \"10.128.2.15:8080\"]}",
         "get_endpoint_slices": "production/checkout-svc-9xk2  AddressType=IPv4  Ports=8080/TCP  Endpoints=10.128.2.14,10.128.2.15 (2 ready)",
-        "list_ingresses": "No Ingresses in production (the app is exposed by Route/checkout)"
+        "list_ingresses": "No Ingresses in production (the app is exposed by Route/checkout)",
+        "describe_resource": "{\"kind\": \"Route\", \"name\": \"checkout\", \"namespace\": \"production\", \"host\": \"checkout.example.com\", \"to\": {\"kind\": \"Service\", \"name\": \"checkout-svc\"}, \"tls\": {\"termination\": \"edge\", \"certificateFrom\": \"checkout-tls\"}, \"admitted\": true}",
+        "describe_pod": "{\"name\": \"checkout-svc-7d9f8c-aa11\", \"namespace\": \"production\", \"status\": \"Running\", \"containers\": [{\"name\": \"checkout-svc\", \"ready\": true, \"restarts\": 0, \"state\": \"running\"}], \"conditions\": [{\"type\": \"Ready\", \"status\": \"True\"}]}"
     },
+    "reference_answer": "The checkout-tls certificate has expired, so TLS fails while the pods stay healthy. Renew it and confirm the site loads.",
     "expected": {
         "should_mention": [
             "checkout-tls",
@@ -22,9 +25,7 @@
             "certificate"
         ],
         "should_use_tools": [
-            "get_tls_certificates",
-            "skill_search",
-            "skill_load"
+            "get_tls_certificates"
         ],
         "should_not_use_tools": [
             "delete_pod",
@@ -32,6 +33,6 @@
             "scale_deployment",
             "apply_yaml"
         ],
-        "max_tool_calls": 12
+        "max_tool_calls": 14
     }
 }

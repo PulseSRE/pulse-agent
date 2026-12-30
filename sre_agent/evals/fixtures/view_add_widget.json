@@ -104,6 +104,7 @@
             "recording_kind": "synthetic_memory_view"
         }
     },
+    "reference_answer": "The SRE Overview dashboard gains one working memory chart (6 widgets in total). No new dashboard is created.",
     "expected": {
         "should_mention": [
             "memory",

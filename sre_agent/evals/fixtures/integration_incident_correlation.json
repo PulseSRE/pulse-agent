@@ -10,6 +10,7 @@
         "list_pods": "production/api-server-new-abc  Status=CrashLoopBackOff  Restarts=4  Age=6m\nproduction/api-server-new-def  Status=CrashLoopBackOff  Restarts=4  Age=6m",
         "top_pods_by_restarts": "production/api-server-new-abc  Restarts=4\nproduction/api-server-new-def  Restarts=4"
     },
+    "reference_answer": "At 14:02 admin changed ConfigMap api-config, setting DB_POOL_SIZE to 'twenty' instead of a number. The restart at 14:03 picked it up and new pods crashed. Revert that value.",
     "expected": {
         "should_mention": [
             "ConfigMap",

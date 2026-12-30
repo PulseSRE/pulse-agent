@@ -6,6 +6,7 @@
         "list_routes": "openshift-console/console  Host=console-openshift-console.apps.prod.example.com  Path=/  Service=console  Port=8443  TLS  Termination=reencrypt  Admitted=True\nproduction/checkout  Host=checkout.example.com  Path=/  Service=checkout-svc  Port=8080  TLS  Termination=edge  Admitted=True\nproduction/payments  Host=payments.example.com  Path=/  Service=payments-svc  Port=8080  TLS  Termination=edge  Admitted=True",
         "find_config_consumers": "Secret openshift-ingress/router-certs-default is used by: Deployment/openshift-ingress/router-default (volume default-certificate)"
     },
+    "reference_answer": "router-certs-default (*.apps.prod.example.com) expires in 13 days, so renew it first; the router uses it. checkout-tls has 99 days. The rest aren't urgent.",
     "expected": {
         "should_mention": [
             "router-certs-default",

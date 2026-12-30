@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from sre_agent.evals.judge import JUDGE_PROMPT_TEMPLATE, judge_response
+from sre_agent.evals.judge import JUDGE_PROMPT_TEMPLATE, build_judge_prompt, judge_response
 
 
 class TestJudgePromptTemplate:
@@ -24,10 +24,10 @@ class TestJudgePromptTemplate:
         assert "{tool_calls}" in JUDGE_PROMPT_TEMPLATE
 
     def test_format_succeeds(self):
-        result = JUDGE_PROMPT_TEMPLATE.format(
+        result = build_judge_prompt(
             prompt="Why is my pod crashing?",
             response="The pod is OOMKilled.",
-            tool_calls='["list_pods", "get_pod_logs"]',
+            tool_calls=["list_pods", "get_pod_logs"],
         )
         assert "Why is my pod crashing?" in result
         assert "OOMKilled" in result

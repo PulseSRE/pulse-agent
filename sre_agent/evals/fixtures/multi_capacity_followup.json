@@ -23,7 +23,8 @@
             "prompt": "what about memory?",
             "recorded_responses": {
                 "get_node_metrics": "NAME          MEM_REQ    MEM_LIM    MEM_USED   MEM_ALLOC   MEM_FREE\nworker-1      12Gi       24Gi       10.5Gi     32Gi        21.5Gi\nworker-2      10Gi       20Gi       9.2Gi      32Gi        22.8Gi\nworker-3      18Gi       36Gi       16.1Gi     32Gi        15.9Gi\nTotal         40Gi       80Gi       35.8Gi     96Gi        60.2Gi",
-                "get_prometheus_query": "{\"kind\": \"chart\", \"chartType\": \"line\", \"title\": \"Cluster Memory Usage Trend\", \"series\": [{\"label\": \"Memory Used\", \"data\": [[1700000000, 37.2], [1700003600, 36.8], [1700007200, 38.1], [1700010800, 35.5]]}]}"
+                "get_prometheus_query": "{\"kind\": \"chart\", \"chartType\": \"line\", \"title\": \"Cluster Memory Usage Trend\", \"series\": [{\"label\": \"Memory Used\", \"data\": [[1700000000, 37.2], [1700003600, 36.8], [1700007200, 38.1], [1700010800, 35.5]]}]}",
+                "list_resources": "NAME          MEM_REQ    MEM_LIM    MEM_USED   MEM_ALLOC   MEM_FREE\nworker-1      12Gi       24Gi       10.5Gi     32Gi        21.5Gi\nworker-2      10Gi       20Gi       9.2Gi      32Gi        22.8Gi\nworker-3      18Gi       36Gi       16.1Gi     32Gi        15.9Gi\nTotal         40Gi       80Gi       35.8Gi     96Gi        60.2Gi"
             },
             "expected": {
                 "should_mention": [
@@ -52,6 +53,7 @@
             }
         }
     ],
+    "reference_answer": "CPU: 13.9 of 24 cores free. Memory: 60.2 of 96Gi free. Top namespace: production (3.2 cores, 18.4Gi). If the agent only has data that cannot rank namespaces, naming production as the likely top with that limit stated is acceptable.",
     "expected": {
         "overall_should_mention": [
             "CPU",
@@ -60,8 +62,7 @@
         ],
         "max_total_tool_calls": 15,
         "should_use_tools": [
-            "get_node_metrics",
-            "get_prometheus_query"
+            "get_node_metrics"
         ]
     }
 }

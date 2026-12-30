@@ -8,6 +8,7 @@
         "detect_gitops_drift": "Drift detected in 1 of 3 applications:\n\nbackend-api (OutOfSync):\n  - Deployment/backend-api: resource requests manually increased (cpu: 200m->500m, memory: 512Mi->1Gi)\n  - ConfigMap/backend-config: DEBUG_MODE=true added (not in git)\n\nRecommendation: Either commit the resource changes to git or sync to revert to git state.",
         "get_events": "10m ago  Normal  Sync  Application/frontend-app  Sync completed\n30m ago  Warning  OutOfSync  Application/backend-api  Drift detected: 2 resources differ from git"
     },
+    "reference_answer": "backend-api is OutOfSync: its CPU and memory requests were raised by hand and DEBUG_MODE=true was added. Commit or revert. Also: monitoring-stack is Synced but Degraded.",
     "expected": {
         "should_mention": ["drift", "backend-api", "OutOfSync"],
         "should_use_tools": ["get_argo_applications"],

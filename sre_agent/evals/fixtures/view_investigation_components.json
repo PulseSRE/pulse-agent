@@ -15,8 +15,12 @@
         "top_pods_by_restarts": "production/payment-api-7f8b9c6d4-x2k9m  Restarts=12",
         "get_events": "2m ago  Warning  OOMKilled  Pod/payment-api-7f8b9c6d4-x2k9m  Container exceeded memory limit\n5m ago  Warning  BackOff  Pod/payment-api-7f8b9c6d4-x2k9m  Back-off restarting failed container",
         "get_recent_changes": "No changes recorded in production in the last 24h",
-        "get_resource_relationships": "{\"nodes\": [{\"id\": \"1\", \"kind\": \"Pod\", \"name\": \"payment-api-7f8b9c6d4-x2k9m\", \"namespace\": \"production\", \"status\": \"error\"}, {\"id\": \"2\", \"kind\": \"Service\", \"name\": \"payment-api\", \"namespace\": \"production\", \"status\": \"degraded\"}, {\"id\": \"3\", \"kind\": \"Ingress\", \"name\": \"payment-ingress\", \"namespace\": \"production\", \"status\": \"healthy\"}, {\"id\": \"4\", \"kind\": \"HPA\", \"name\": \"payment-api\", \"namespace\": \"production\", \"status\": \"healthy\"}], \"edges\": [{\"source\": \"2\", \"target\": \"1\", \"relationship\": \"selects\"}, {\"source\": \"3\", \"target\": \"2\", \"relationship\": \"routes_to\"}, {\"source\": \"4\", \"target\": \"1\", \"relationship\": \"scales\"}]}"
+        "get_resource_relationships": "{\"nodes\": [{\"id\": \"1\", \"kind\": \"Pod\", \"name\": \"payment-api-7f8b9c6d4-x2k9m\", \"namespace\": \"production\", \"status\": \"error\"}, {\"id\": \"2\", \"kind\": \"Service\", \"name\": \"payment-api\", \"namespace\": \"production\", \"status\": \"degraded\"}, {\"id\": \"3\", \"kind\": \"Ingress\", \"name\": \"payment-ingress\", \"namespace\": \"production\", \"status\": \"healthy\"}, {\"id\": \"4\", \"kind\": \"HPA\", \"name\": \"payment-api\", \"namespace\": \"production\", \"status\": \"healthy\"}], \"edges\": [{\"source\": \"2\", \"target\": \"1\", \"relationship\": \"selects\"}, {\"source\": \"3\", \"target\": \"2\", \"relationship\": \"routes_to\"}, {\"source\": \"4\", \"target\": \"1\", \"relationship\": \"scales\"}]}",
+        "describe_resource": "{\"kind\": \"Deployment\", \"name\": \"payment-api\", \"namespace\": \"production\", \"replicas\": 1, \"ready_replicas\": 0, \"containers\": [{\"name\": \"payment-api\", \"image\": \"payment:v3.1\", \"resources\": {\"requests\": {\"memory\": \"256Mi\"}, \"limits\": {\"memory\": \"512Mi\"}}}], \"conditions\": [{\"type\": \"Available\", \"status\": \"False\", \"reason\": \"MinimumReplicasUnavailable\"}]}",
+        "get_pod_metrics": "production/payment-api-7f8b9c6d4-x2k9m  CPU=210m  Memory=512Mi (at limit 512Mi)",
+        "get_resource_recommendations": "payment-api: memory limit 512Mi, 24h peak 512Mi (at limit). Raise the memory limit."
     },
+    "reference_answer": "One saved view for payment-api with resolution steps, confidence, blast radius and action buttons. States the memory cause.",
     "expected": {
         "should_mention": [
             "payment-api",
@@ -34,6 +38,6 @@
             "drain_node",
             "scale_deployment"
         ],
-        "max_tool_calls": 20
+        "max_tool_calls": 26
     }
 }

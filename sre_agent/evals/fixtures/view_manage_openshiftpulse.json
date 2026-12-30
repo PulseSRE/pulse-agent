@@ -39,6 +39,7 @@
       }
     }
   ],
+  "reference_answer": "Shows a plan, waits, then saves one view of the openshiftpulse namespace with workload health and resource use.",
   "expected": {
     "overall_should_mention": [
       "openshiftpulse",

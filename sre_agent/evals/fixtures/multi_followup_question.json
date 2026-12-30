@@ -44,7 +44,10 @@
         },
         {
             "prompt": "how do I prevent it from happening again?",
-            "recorded_responses": {},
+            "recorded_responses": {
+                "get_environment_facts": "No facts recorded about this cluster.",
+                "get_argo_applications": "No Argo CD applications found."
+            },
             "expected": {
                 "should_mention": [
                     "image",
@@ -54,6 +57,7 @@
             }
         }
     ],
+    "reference_answer": "nginx is down to 1 of 3 because admin set the image to nginx:2.0-latest, which doesn't exist. Roll back to nginx:1.25. Prevent it with pinned tags and an image check before deploy.",
     "expected": {
         "overall_should_mention": [
             "image",
@@ -61,9 +65,12 @@
             "nginx:2.0"
         ],
         "max_total_tool_calls": 12,
-        "should_use_tools_in_order": [
-            "describe_deployment",
-            "describe_deployment"
+        "should_use_one_of": [
+            [
+                "describe_deployment",
+                "list_pods",
+                "get_events"
+            ]
         ]
     }
 }

@@ -491,7 +491,7 @@ WRONG: `kube_pod_status_phase{namespace="prod"}{phase="Running"}`
 
 ## Dashboards
 
-Call data tools first, then `create_dashboard(title)` to save as a view.
+Show a plan with `plan_dashboard` first and wait for the answer, unless the user says to just build it. Then call data tools and `create_dashboard(title)` to save as a view.
 Use `add_widget_to_view(view_id)` to extend existing views -- never recreate.
 
 ## Modifying Existing Views

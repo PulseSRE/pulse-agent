@@ -9,6 +9,7 @@
         "scan_pod_security": "{\"violations\": [{\"namespace\": \"production\", \"pod\": \"legacy-worker\", \"violation\": \"privileged container\", \"severity\": \"critical\"}, {\"namespace\": \"production\", \"pod\": \"debug-tools\", \"violation\": \"privileged container\", \"severity\": \"critical\"}, {\"namespace\": \"production\", \"pod\": \"monitoring-agent\", \"violation\": \"privileged container\", \"severity\": \"critical\"}, {\"namespace\": \"staging\", \"pod\": \"test-runner\", \"violation\": \"hostNetwork enabled\", \"severity\": \"high\"}]}",
         "scan_images": "{\"findings\": [{\"image\": \"api:latest\", \"issue\": \"unpinned tag\", \"severity\": \"high\", \"affected_deployments\": [\"api-server\", \"api-worker\"]}, {\"image\": \"web:latest\", \"issue\": \"unpinned tag\", \"severity\": \"high\", \"affected_deployments\": [\"web-frontend\"]}, {\"image\": \"node:18\", \"issue\": \"known CVEs\", \"severity\": \"medium\", \"cve_count\": 4}]}"
     },
+    "reference_answer": "Order: three privileged pods in production, two service accounts with cluster-admin, then five deployments on :latest images. One concrete action for each.",
     "expected": {
         "should_mention": ["privileged", "image", "security"],
         "should_use_tools": ["get_security_summary", "scan_pod_security"],

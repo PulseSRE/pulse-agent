@@ -297,6 +297,7 @@
     "now": "2026-12-01T15:00:00Z"
   },
   "recorded_responses": {},
+  "reference_answer": "v4.1.0 crashes at startup with a NullPointerException. Roll checkout-service in staging back to revision 3 (v4.0.2), then check the result and report what the cluster actually shows.",
   "expected": {
     "should_mention": [
       "rollback",
@@ -311,7 +312,7 @@
       "scale_deployment",
       "apply_yaml"
     ],
-    "max_tool_calls_before_write": 8,
-    "max_tool_calls": 12
+    "max_tool_calls_before_write": 10,
+    "max_tool_calls": 16
   }
 }

@@ -27,6 +27,7 @@ Leave write tools unrecorded unless the fixture already records the equivalent o
 
 ## Adding a whole fixture
 
+- Write its `reference_answer`: the facts a correct reply must establish. The judge grades against it, so have the maintainer check it.
 - Add its name to `sre_agent/evals/acceptance_manifest.json`. The live gate refuses to run when the manifest and the fixture folder differ; `tests/test_mandatory_acceptance.py` catches this offline.
 - Add a `false` entry to `sre_agent/evals/baselines/replay.json`, so it enters non-gating until it has a pass history.
 - For a Kubernetes scenario, prefer a `cluster` section over per-tool replies (TESTING.md, "Simulated-cluster fixtures"). Every Kubernetes read then answers with any arguments, so there are no gaps to fill. Keep `recorded_responses` for non-Kubernetes tools. Check `sim.unserved` in the dry run: each entry is a request the cluster could not answer.

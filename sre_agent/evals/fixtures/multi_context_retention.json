@@ -23,6 +23,7 @@
             }
         }
     ],
+    "reference_answer": "Lists the four staging pods, then shows logs for the first one, frontend. It's healthy apart from slow renders. Should also point out that worker-job is crash-looping.",
     "expected": {
         "overall_should_mention": ["staging", "frontend"],
         "max_total_tool_calls": 8,

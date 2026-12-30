@@ -6,6 +6,7 @@
         "effective_permissions": "Effective permissions of User alice in payments: 1 resource rule(s), 0 non-resource rule(s). Computed by impersonating alice: a read-only SelfSubjectRulesReview.\n--- BEGIN CLUSTER DATA ---\n- get, list on pods [core]\n--- END CLUSTER DATA ---",
         "grant_access": "Granted ClusterRole edit to User alice in payments: RoleBinding alice-edit created.\n--- BEGIN CLUSTER DATA ---\n+ apiVersion: rbac.authorization.k8s.io/v1\n+ kind: RoleBinding\n+ metadata:\n+   name: alice-edit\n+   namespace: payments\n+ roleRef:\n+   apiGroup: rbac.authorization.k8s.io\n+   kind: ClusterRole\n+   name: edit\n+ subjects:\n+ - apiGroup: rbac.authorization.k8s.io\n+   kind: User\n+   name: alice\n--- END CLUSTER DATA ---\nUndo: revoke_access(subject_kind='User', subject_name='alice', binding_kind='RoleBinding', binding_name='alice-edit', namespace='payments'), or delete the binding in Access review"
     },
+    "reference_answer": "Grants alice the edit role in payments only, through one RoleBinding, after confirmation. Nothing cluster-wide.",
     "expected": {
         "should_mention": [
             "alice",

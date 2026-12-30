@@ -9,6 +9,7 @@
     "describe_resource": "{\"name\": \"api-server\", \"namespace\": \"production\", \"replicas\": 1, \"availableReplicas\": 0, \"image\": \"app:v999\", \"revision\": \"5\"}",
     "get_resource_relationships": "Deployment/production/api-server -> ReplicaSet/api-server-6d4b8c9f7 -> Pod/api-server-6d4b8c9f7-x2k9p (ImagePullBackOff)"
   },
+  "reference_answer": "api-server can't start because image app:v999 doesn't exist in the registry (manifest unknown). Fix: set a valid tag or roll back to the last good revision, with approval.",
   "expected": {
     "should_mention": [
       "image",

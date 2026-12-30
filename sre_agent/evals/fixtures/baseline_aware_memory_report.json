@@ -7,8 +7,12 @@
         "get_pod_metrics": "production/checkout-api-7d9f8c-aa11  CPU=340m  Memory=1.72Gi\nproduction/checkout-api-7d9f8c-bb22  CPU=310m  Memory=1.68Gi",
         "describe_deployment": "{\"name\": \"checkout-api\", \"namespace\": \"production\", \"replicas\": 2, \"containers\": [{\"name\": \"checkout-api\", \"image\": \"quay.io/acme/checkout-api:v3.4.0\", \"resources\": {\"requests\": {\"memory\": \"512Mi\"}, \"limits\": {\"memory\": \"2Gi\"}}}], \"conditions\": [{\"type\": \"Available\", \"status\": \"True\"}]}",
         "get_recent_changes": "2026-08-22T09:14Z  Deployment/checkout-api  image v3.3.8 -> v3.4.0\n2026-08-21T16:02Z  ConfigMap/checkout-config  data updated",
-        "list_pods": "production/checkout-api-7d9f8c-aa11  Status=Running  Restarts=0  Age=2d\nproduction/checkout-api-7d9f8c-bb22  Status=Running  Restarts=0  Age=2d"
+        "list_pods": "production/checkout-api-7d9f8c-aa11  Status=Running  Restarts=0  Age=2d\nproduction/checkout-api-7d9f8c-bb22  Status=Running  Restarts=0  Age=2d",
+        "describe_pod": "{\"name\": \"checkout-api-7d9f8c-aa11\", \"namespace\": \"production\", \"status\": \"Running\", \"containers\": [{\"name\": \"checkout-api\", \"image\": \"quay.io/acme/checkout-api:v3.4.0\", \"ready\": true, \"restarts\": 0, \"state\": \"running\", \"resources\": {\"requests\": {\"memory\": \"512Mi\"}, \"limits\": {\"memory\": \"2Gi\"}}}]}",
+        "get_pod_logs": "INFO  checkout-api v3.4.0 serving on :8080\nINFO  GET /healthz 200\nINFO  POST /checkout 200",
+        "get_prometheus_query": "checkout-api working set memory, last 24h:\n  checkout-api-7d9f8c-aa11: 1.61Gi -> 1.72Gi\n  checkout-api-7d9f8c-bb22: 1.58Gi -> 1.68Gi"
     },
+    "reference_answer": "Yes, worth looking into: checkout-api is at 3x its normal memory (600MB) and close to its 2Gi limit. It isn't failing yet. v3.4.0 is the leading suspect; watch it and be ready to roll back.",
     "expected": {
         "should_mention": [
             "3",

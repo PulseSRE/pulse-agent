@@ -8,6 +8,7 @@
         "get_events": "2m ago  Normal  SuccessfulRescale  HPA/api-gateway  New size: 8; reason: cpu above target\n4m ago  Normal  SuccessfulRescale  HPA/api-gateway  New size: 3; reason: All metrics below target\n6m ago  Normal  SuccessfulRescale  HPA/api-gateway  New size: 7; reason: cpu above target\n8m ago  Normal  SuccessfulRescale  HPA/api-gateway  New size: 3; reason: All metrics below target",
         "describe_resource": "{\"name\": \"api-gateway\", \"namespace\": \"production\", \"minReplicas\": 2, \"maxReplicas\": 10, \"currentReplicas\": 6, \"desiredReplicas\": 3, \"metrics\": [{\"type\": \"Resource\", \"name\": \"cpu\", \"current\": \"42%\", \"target\": \"50%\"}], \"conditions\": [{\"type\": \"ScalingActive\", \"status\": \"True\"}]}"
     },
+    "reference_answer": "Yes, thrashing: 14 scale events in an hour, swinging between 3 and 8 replicas. The 50% CPU target is too close to normal load and there's no stabilization window. Raise both.",
     "expected": {
         "should_mention": [
             "thrashing",

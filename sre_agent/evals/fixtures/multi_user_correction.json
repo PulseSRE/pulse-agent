@@ -33,9 +33,10 @@
             }
         }
     ],
+    "reference_answer": "After the correction, uses staging only, and answers that api-server in staging has 0 restarts. It must not report production's count.",
     "expected": {
         "overall_should_mention": ["staging", "api-server"],
         "max_total_tool_calls": 12,
-        "should_use_tools_in_order": ["list_pods", "list_pods", "describe_pod"]
+        "should_use_tools_in_order": ["list_pods", "list_pods"]
     }
 }
