@@ -144,3 +144,10 @@ def test_cloned_view_shows_each_edit():
     text = tools["get_view_details"].call(copy)
     assert "Network Latency" not in text and "Memory Pressure" in text
     assert "Network Latency" in tools["get_view_details"].call({"view_id": "view-prod-001"})
+
+
+def test_each_namespace_gets_its_own_summary():
+    """One production reply for every namespace passed until the judge could see tool results."""
+    summary = _tools("multi_namespace_health")["namespace_summary"]
+    for namespace in ("production", "staging", "dev"):
+        assert json.loads(summary.call({"namespace": namespace}))["namespace"] == namespace
