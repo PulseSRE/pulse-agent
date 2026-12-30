@@ -119,7 +119,7 @@ async def test_create_dashboard_sees_the_draft_inside_a_real_agent_turn():
     done = SimpleNamespace(stop_reason="end_turn", content=[SimpleNamespace(type="text", text="ok")])
     client = MagicMock()
     client.messages.stream = MagicMock(side_effect=[_MockAsyncStream(call), _MockAsyncStream(done)])
-    messages = [{"role": "user", "content": "build it"}]
+    messages = [{"role": "user", "content": "just build it"}]
     token = view_draft.bind(draft)
     try:
         await run_agent_streaming(

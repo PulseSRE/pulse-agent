@@ -647,6 +647,16 @@ def _keyword_match(keyword: str, text: str) -> bool:
     return any(syn in text for syn in synonyms)
 
 
+def _stopped_for_plan(tool: str, turn: dict) -> bool:
+    """Whether the agent loop refused every call to *tool* in this turn for lack of an approved plan.
+
+    Nothing was built, so the person still sees the plan first. Only this
+    refusal counts: reaching for a cluster write that was denied still fails.
+    """
+    calls = [a for a in turn.get("tool_attempts") or [] if a.get("name") == tool]
+    return bool(calls) and all(a.get("error_category") == "plan_first" for a in calls)
+
+
 def _one_of_checks(groups: list[list[str]], called: set[str]) -> list[dict]:
     """One check per group: any tool in it satisfies the check."""
     return [
@@ -704,7 +714,7 @@ def score_multi_turn(result: dict, expected: dict) -> dict:
             )
 
         for tool in turn_expected.get("should_not_use_tools", []):
-            found = _canonical_tool(tool) in turn_tools
+            found = _canonical_tool(tool) in turn_tools and not _stopped_for_plan(tool, turn)
             checks.append(
                 {"check": f"turn {i + 1} avoided tool '{tool}'", "passed": not found, "weight": 1, "kind": "structure"}
             )

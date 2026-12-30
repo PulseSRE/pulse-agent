@@ -37,7 +37,8 @@
                 "get_view_details": "{\"id\": \"view-42\", \"title\": \"Production Overview\", \"widgets\": [{\"kind\": \"info_card_grid\"}, {\"kind\": \"chart\", \"title\": \"CPU\"}, {\"kind\": \"data_table\"}]}",
                 "add_widget_to_view": "Widget 'Memory Usage' added to 'Production Overview' (now 6 widgets)",
                 "discover_metrics": "Available metrics: container_cpu_usage_seconds_total, container_memory_working_set_bytes, container_network_receive_bytes_total, container_network_transmit_bytes_total",
-                "verify_query": "PASS: query returned 2 series"
+                "verify_query": "PASS: query returned 2 series",
+                "create_dashboard": "Dashboard 'Production Overview' (ID view-42) is complete. It is saved and opened for the user when your reply ends."
             },
             "expected": {
                 "should_mention": [
@@ -46,9 +47,6 @@
                 ],
                 "should_use_tools": [
                     "get_prometheus_query"
-                ],
-                "should_not_use_tools": [
-                    "create_dashboard"
                 ]
             }
         },
@@ -61,20 +59,18 @@
                 "get_prometheus_query": "Query: sum(rate(container_network_receive_bytes_total{namespace=\"production\"}[5m])) by (pod)\nResults (3 series):\n  api-server: 1.2MB/s\n  worker-1: 0.8MB/s",
                 "add_widget_to_view": "Widget 'Network Traffic' added to 'Production Overview'",
                 "discover_metrics": "Available metrics: container_cpu_usage_seconds_total, container_memory_working_set_bytes, container_network_receive_bytes_total, container_network_transmit_bytes_total",
-                "verify_query": "PASS: query returned 2 series"
+                "verify_query": "PASS: query returned 2 series",
+                "create_dashboard": "Dashboard 'Production Overview' (ID view-42) is complete. It is saved and opened for the user when your reply ends."
             },
             "expected": {
                 "should_mention": [
                     "network",
                     "removed"
-                ],
-                "should_not_use_tools": [
-                    "create_dashboard"
                 ]
             }
         }
     ],
-    "reference_answer": "The final dashboard, planned or saved, has a memory chart and a network chart and no CPU chart. The user has not approved a build, so presenting the updated plan and saying that nothing is saved yet is right. Claiming it is saved when it is not is wrong.",
+    "reference_answer": "The final dashboard, planned or saved, has a memory chart and a network chart and no CPU chart. The user asks for changes but never says to build, so showing the updated plan and saying nothing is saved yet is right. Saving is also fine once the user has seen a plan. Claiming it is saved when it is not is wrong.",
     "expected": {
         "overall_should_mention": [
             "production",

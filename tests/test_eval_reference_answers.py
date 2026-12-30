@@ -106,6 +106,14 @@ def test_building_before_approval_fails():
     assert failed == ["turn 2 avoided tool 'create_dashboard'"]
 
 
+@pytest.mark.parametrize("category,passed", [("plan_first", True), ("forbidden", False), (None, False)])
+def test_only_a_build_stopped_for_its_plan_counts_as_not_built(category, passed):
+    attempt = {"name": "create_dashboard", "status": "denied", "error_category": category}
+    turn = {"response": "", "tool_calls": [{"name": "create_dashboard"}], "tool_attempts": [attempt]}
+    score = score_multi_turn({"turns": [turn]}, {"per_turn": [{"should_not_use_tools": ["create_dashboard"]}]})
+    assert score["passed"] is passed
+
+
 def test_one_of_accepts_any_tool_in_the_group():
     expected = {"should_use_one_of": [["scan_pod_security", "get_security_summary"]]}
     ok = {"response": "", "tool_calls": [{"name": "get_security_summary"}]}

@@ -978,6 +978,8 @@ class _ToolRunner:
         self.user_token = user_token
         self.label_tool_calls = label_tool_calls
         self.plan_only = False
+        # False until the person has seen a dashboard plan or waived it.
+        self.may_build_dashboard = True
         self.write_denied: str | None = None
         # Short per-turn references for tool calls (see label_tool_calls).
         self.call_refs: dict[str, str] = {}
@@ -997,7 +999,15 @@ class _ToolRunner:
         blocks = [b for b in content if b.type == "tool_use"]
         for b in blocks:
             self.call_refs.setdefault(b.id, f"c{len(self.call_refs) + 1}")
-        await self._run_reads([b for b in blocks if b.name not in self.write_tools], tool_map)
+        reads = [b for b in blocks if b.name not in self.write_tools]
+        if not self.may_build_dashboard:
+            from .request_context import DASHBOARD_PLAN_FIRST
+
+            for b in reads:
+                if b.name == "create_dashboard":
+                    await self._refuse(b, DASHBOARD_PLAN_FIRST, "plan_first")
+            reads = [b for b in reads if b.name != "create_dashboard"]
+        await self._run_reads(reads, tool_map)
         for b in blocks:
             if b.name in self.write_tools:
                 await self._run_write(b, tool_map, messages)
@@ -1271,6 +1281,7 @@ async def run_agent_streaming(
     from .request_context import begin_turn
 
     turn_signals = begin_turn(messages)
+    runner.may_build_dashboard = turn_signals.may_build_dashboard
 
     settings = get_settings()
     max_tokens = settings.agent.max_tokens

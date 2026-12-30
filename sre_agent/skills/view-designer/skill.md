@@ -126,7 +126,7 @@ Every dashboard should be **shaped by its topic**, not a fixed template. Never d
 ## Workflow
 
 1. **INVESTIGATE** — `list_resources()`, `get_events()`, `discover_metrics()`, `get_prometheus_query()` to understand what data exists.
-2. **PLAN** — `plan_dashboard(title, rows)` with findings, then end your reply: the user approves or changes the plan in their next message. `create_dashboard` does not save in the same turn as a plan. Skip planning only when the user says they do not need to check the plan ("just build it") or you are adding to an existing view.
+2. **PLAN** — `plan_dashboard(title, rows)` with findings, then end your reply: the user approves or changes the plan in their next message. `create_dashboard` does not save before the user has seen a plan, or in the same turn as one. Skip planning only when the user says they do not need to check the plan ("just build it") or you are adding to an existing view.
 3. **BUILD** — Call data tools matching the topic. Each tool auto-adds its component.
 4. **SAVE** — `create_dashboard(title, rows=...)` with the rows you planned, as widget titles: one line per row, `|` between widgets in a row. Without `rows`, widgets are regrouped by type and the plan's order is lost.
    If it answers **Not saved yet**, it found widgets that would show empty or broken: fix each one (fetch the data again, `emit_component` a corrected widget, or drop it with `exclude="Widget Title"`) and call `create_dashboard` again. Each widget's live query is run before saving: for **Query failed** or **No data**, check the metric name and labels with `get_prometheus_query` and emit the widget again with a query that returns data, rather than saving a chart that will stay empty. Read any **Quality notes** on the saved result and mention the ones the user should know.
@@ -228,7 +228,7 @@ Prefer `bar_list` over a bar `chart` for rankings, `progress_list` over a table 
 
 **Quiet is information:** A chart that stays at zero collapses on its own to one line ("0 throughout the last 1h", green when its thresholds say higher is worse), and expands when a value appears. Keep a restarts or errors chart that reads zero: it is the evidence that nothing is wrong, and it costs one line.
 
-**Always save:** After gathering data with tools, ALWAYS call `create_dashboard`. Do not stop with a text response describing the planned layout — call the tool. A text description is not a dashboard.
+**Always save an approved plan:** Once the user has approved the plan, or said they do not need one, gather the data and call `create_dashboard`. A text description is not a dashboard. Before that, show the plan with `plan_dashboard` and stop: `create_dashboard` refuses until the user has answered.
 
 **View type:** Always call `create_dashboard(view_type="custom")` for any user-requested dashboard, regardless of topic (security, capacity, incidents, etc.). The `incident`, `plan`, and `assessment` types are reserved for monitor-triggered views — they start in `analyzing` status which does not advance automatically and leaves the dashboard stuck and invisible to the user.
 
